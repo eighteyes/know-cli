@@ -271,9 +271,10 @@ class EntityManager:
         """Add a dependency between entities"""
         graph_data = self.graph.get_graph()
 
-        # Warn on nonexistent nodes
+        # Source entity must exist; refuse to create phantom graph nodes.
         if not self._node_exists(from_entity, graph_data):
-            print(f"Warning: source node not found in entities or references: {from_entity}")
+            print(f"Error: source entity not found: {from_entity}. Create it first with 'know add'.")
+            return False
         if not self._node_exists(to_entity, graph_data):
             print(f"Warning: target node not found in entities or references: {to_entity}")
 

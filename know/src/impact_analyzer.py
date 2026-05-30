@@ -39,6 +39,9 @@ class ImpactAnalyzer:
         """
         Find features that declare this entity as a dependency.
 
+        Searches both feature contracts and the raw spec-graph so features
+        without contracts still appear when they directly depend on entity_id.
+
         Args:
             entity_id: Entity ID (e.g., 'component:validation-engine')
 
@@ -47,6 +50,7 @@ class ImpactAnalyzer:
         """
         features = self.contract_manager.list_all_features_with_contracts()
         depending_features = []
+        seen = set()
 
         for feature_name in features:
             contract = self.contract_manager.load_contract(feature_name)
@@ -65,8 +69,57 @@ class ImpactAnalyzer:
                     'contract_status': validation.get('status', 'pending'),
                     'confidence': contract.get('confidence', {}).get('score', 100)
                 })
+                seen.add(feature_name)
+
+        # Fallback: walk the spec-graph for features that depend on this entity
+        # via either depends_on or depends_on_ordered, including transitively.
+        graph_dependents = self._graph_dependents(entity_id)
+        for dep_id in graph_dependents:
+            if not dep_id.startswith('feature:'):
+                continue
+            feature_name = dep_id.split(':', 1)[1]
+            if feature_name in seen:
+                continue
+            depending_features.append({
+                'name': feature_name,
+                'relationship': 'depends_on',
+                'contract_status': 'no-contract',
+                'confidence': 100,
+            })
+            seen.add(feature_name)
 
         return depending_features
+
+    def _graph_dependents(self, entity_id: str) -> Set[str]:
+        """Return all entities (transitively) that depend on entity_id via the spec-graph."""
+        if not self.spec_graph_path.exists():
+            return set()
+        import json
+        try:
+            with open(self.spec_graph_path) as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return set()
+        graph = data.get('graph', {})
+        # Reverse adjacency: for each node, who depends on it?
+        reverse = {}
+        for node, deps in graph.items():
+            if not isinstance(deps, dict):
+                continue
+            for key in ('depends_on', 'depends_on_ordered'):
+                for target in deps.get(key, []) or []:
+                    reverse.setdefault(target, set()).add(node)
+        # BFS from entity_id
+        visited = set()
+        stack = [entity_id]
+        while stack:
+            cur = stack.pop()
+            for parent in reverse.get(cur, set()):
+                if parent in visited:
+                    continue
+                visited.add(parent)
+                stack.append(parent)
+        return visited
 
     def get_features_creating(self, entity_id: str) -> List[Dict]:
         """

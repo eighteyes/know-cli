@@ -231,10 +231,9 @@ class GraphManager:
             return []
 
         if recursive:
-            # Get all ancestors (dependencies)
+            # Edges go dependent → dependency, so dependencies are descendants
             try:
-                ancestors = nx.ancestors(graph, entity)
-                return list(ancestors)
+                return list(nx.descendants(graph, entity))
             except:
                 return []
         else:
@@ -249,10 +248,9 @@ class GraphManager:
             return []
 
         if recursive:
-            # Get all descendants (dependents)
+            # Edges go dependent → dependency, so dependents are ancestors
             try:
-                descendants = nx.descendants(graph, entity)
-                return list(descendants)
+                return list(nx.ancestors(graph, entity))
             except:
                 return []
         else:

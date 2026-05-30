@@ -69,6 +69,14 @@ class WorkflowManager:
         errors = []
         graph_data = self.graph.get_graph()
 
+        # Source workflow must exist as an entity (not just a graph-only node)
+        if not self.entities.get_entity(workflow_id):
+            errors.append(
+                f"Source entity {workflow_id} not found. Create it first with "
+                f"'know add workflow <key> \\'{{\"name\":\"...\",\"description\":\"...\"}}\\''."
+            )
+            return False, errors
+
         # Auto-create missing actions if enabled
         if auto_create:
             missing_actions = []

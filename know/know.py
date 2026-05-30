@@ -213,6 +213,18 @@ def add_item(ctx, type_name, keys, json_file, skip_validation):
         except json.JSONDecodeError:
             pass  # Not JSON, treat as a key
 
+    # Catch interleaved JSON args — common mistake when adding many entities
+    # with per-entity data (e.g. `know add action a1 '{...}' a2 '{...}'`).
+    json_keys = [k for k in keys if k.strip().startswith('{')]
+    if json_keys:
+        console.print("[red]✗ Inline JSON only allowed as the trailing arg for a single entity.[/red]")
+        console.print(
+            "[dim]To add many entities sharing the same data, pass keys without JSON "
+            "and use --json-file. To add many entities with different data, run "
+            "separate `know add` calls.[/dim]"
+        )
+        sys.exit(1)
+
     if not keys:
         console.print("[red]✗ No keys provided[/red]")
         sys.exit(1)
@@ -603,62 +615,19 @@ def list_items(ctx, type_filter):
         console.print(table)
 
 
-@cli.command(name='search')
-@click.argument('pattern')
-@click.option('--regex', '-r', is_flag=True, help='Treat pattern as regex')
-@click.option('--case-sensitive', '-c', is_flag=True, help='Case-sensitive search')
-@click.option('--section', '-s', type=click.Choice(['entities', 'references', 'meta', 'all']),
-              default='all', help='Section to search')
-@click.option('--field', '-f', help='Specific field to search (name, description, etc.)')
-@click.pass_context
-def search(ctx, pattern, regex, case_sensitive, section, field):
-    """Search through all text content in the graph
-
-    Searches entity names, descriptions, and all text fields in the graph.
-    Supports plain text and regex patterns.
-
-    Examples:
-        know search "authentication"              # Plain text search
-        know search "auth.*login" --regex         # Regex search
-        know search "API" --section references    # Search only references
-        know search "user" --field description    # Search only descriptions
-        know search "Feature.*" -rc               # Regex, case-sensitive
-    """
-    import re
-
-    graph_data = ctx.obj['graph'].load()
-
-    # Compile pattern
-    if regex:
-        try:
-            flags = 0 if case_sensitive else re.IGNORECASE
-            compiled_pattern = re.compile(pattern, flags)
-        except re.error as e:
-            console.print(f"[red]✗ Invalid regex pattern: {e}[/red]")
-            sys.exit(1)
-    else:
-        # Plain text search - escape regex special chars and use simple match
-        if case_sensitive:
-            compiled_pattern = re.compile(re.escape(pattern))
-        else:
-            compiled_pattern = re.compile(re.escape(pattern), re.IGNORECASE)
-
+def _search_graph_data(graph_data, compiled_pattern, section, field):
+    """Run search against a loaded graph data dict. Returns results dict."""
     results = {'entities': [], 'references': [], 'meta': []}
 
     def search_dict(data, path=""):
-        """Recursively search through dictionary values"""
         matches = []
         if isinstance(data, dict):
             for key, value in data.items():
                 current_path = f"{path}.{key}" if path else key
-
-                # Check if we should search this field
                 if field and key != field:
-                    # If field filter is set and this isn't the field, skip (unless nested)
                     if isinstance(value, (dict, list)):
                         matches.extend(search_dict(value, current_path))
                     continue
-
                 if isinstance(value, str):
                     if compiled_pattern.search(value):
                         matches.append({
@@ -682,141 +651,162 @@ def search(ctx, pattern, regex, case_sensitive, section, field):
                     matches.extend(search_dict(item, current_path))
         return matches
 
-    # Search entities
+    match_id = not field or field == 'id'
+
     if section in ['entities', 'all']:
         entities = graph_data.get('entities', {})
         for entity_type, entities_of_type in entities.items():
             for entity_key, entity_data in entities_of_type.items():
                 entity_id = f"{entity_type}:{entity_key}"
-
-                # Check entity ID itself
-                if compiled_pattern.search(entity_id):
+                if match_id and compiled_pattern.search(entity_id):
                     results['entities'].append({
-                        'id': entity_id,
-                        'field': 'id',
+                        'id': entity_id, 'field': 'id',
                         'value': entity_id,
                         'match': compiled_pattern.search(entity_id).group(0)
                     })
-
-                # Search entity data
-                matches = search_dict(entity_data)
-                for match in matches:
+                for match in search_dict(entity_data):
                     results['entities'].append({
-                        'id': entity_id,
-                        'field': match['field'],
-                        'value': match['value'],
-                        'match': match['match']
+                        'id': entity_id, 'field': match['field'],
+                        'value': match['value'], 'match': match['match']
                     })
 
-    # Search references
     if section in ['references', 'all']:
         references = graph_data.get('references', {})
         for ref_type, refs_of_type in references.items():
             for ref_key, ref_data in refs_of_type.items():
                 ref_id = f"{ref_type}:{ref_key}"
-
-                # Check reference ID itself
-                if compiled_pattern.search(ref_id):
+                if match_id and compiled_pattern.search(ref_id):
                     results['references'].append({
-                        'id': ref_id,
-                        'field': 'id',
+                        'id': ref_id, 'field': 'id',
                         'value': ref_id,
                         'match': compiled_pattern.search(ref_id).group(0)
                     })
-
-                # Search reference data
-                matches = search_dict(ref_data)
-                for match in matches:
+                for match in search_dict(ref_data):
                     results['references'].append({
-                        'id': ref_id,
-                        'field': match['field'],
-                        'value': match['value'],
-                        'match': match['match']
+                        'id': ref_id, 'field': match['field'],
+                        'value': match['value'], 'match': match['match']
                     })
 
-    # Search meta
     if section in ['meta', 'all']:
-        meta = graph_data.get('meta', {})
-        matches = search_dict(meta, 'meta')
-        for match in matches:
+        for match in search_dict(graph_data.get('meta', {}), 'meta'):
             results['meta'].append({
                 'field': match['field'],
                 'value': match['value'],
                 'match': match['match']
             })
 
-    # Display results
-    total_matches = sum(len(v) for v in results.values())
+    return results
 
+
+def _print_search_results(results, pattern, regex, case_sensitive, label=None):
+    """Print search results with optional graph label header."""
+    total_matches = sum(len(v) for v in results.values())
     if total_matches == 0:
-        console.print(f"[yellow]No matches found for '{pattern}'[/yellow]")
+        if label:
+            console.print(f"[dim]  {label}: no matches[/dim]")
         return
 
     mode = "regex" if regex else "text"
     sensitivity = "case-sensitive" if case_sensitive else "case-insensitive"
+
+    if label:
+        console.print(f"\n[bold magenta]── {label} ──[/bold magenta]")
     console.print(f"\n[bold cyan]Search Results:[/bold cyan] {total_matches} matches for '{pattern}' ({mode}, {sensitivity})\n")
 
-    # Display entities results
-    if results['entities']:
-        console.print(f"[bold]Entities ({len(results['entities'])} matches):[/bold]")
-        for result in results['entities']:
-            console.print(f"  [green]{result['id']}[/green]")
+    for section_key, section_label in [('entities', 'Entities'), ('references', 'References'), ('meta', 'Meta')]:
+        section_results = results[section_key]
+        if not section_results:
+            continue
+        console.print(f"[bold]{section_label} ({len(section_results)} matches):[/bold]")
+        for result in section_results:
+            if 'id' in result:
+                console.print(f"  [green]{result['id']}[/green]")
             console.print(f"    field: [cyan]{result['field']}[/cyan]")
-
-            # Truncate long values
             value = result['value']
             if len(value) > 100:
                 value = value[:100] + "..."
-
-            # Highlight match in value
             match = result['match']
             if match in value:
-                highlighted = value.replace(match, f"[yellow]{match}[/yellow]")
-                console.print(f"    match: {highlighted}")
+                console.print(f"    match: {value.replace(match, f'[yellow]{match}[/yellow]')}")
             else:
                 console.print(f"    match: [yellow]{match}[/yellow]")
         console.print()
 
-    # Display references results
-    if results['references']:
-        console.print(f"[bold]References ({len(results['references'])} matches):[/bold]")
-        for result in results['references']:
-            console.print(f"  [green]{result['id']}[/green]")
-            console.print(f"    field: [cyan]{result['field']}[/cyan]")
 
-            # Truncate long values
-            value = result['value']
-            if len(value) > 100:
-                value = value[:100] + "..."
+@cli.command(name='search')
+@click.argument('pattern')
+@click.option('--regex', '-r', is_flag=True, help='Treat pattern as regex')
+@click.option('--case-sensitive', '-c', is_flag=True, help='Case-sensitive search')
+@click.option('--section', '-s', type=click.Choice(['entities', 'references', 'meta', 'all']),
+              default='all', help='Section to search')
+@click.option('--field', '-f', help='Specific field to search (name, description, etc.)')
+@click.option('--all-graphs', '-a', is_flag=True, help='Search all graphs in .ai/know/ directory')
+@click.pass_context
+def search(ctx, pattern, regex, case_sensitive, section, field, all_graphs):
+    """Search through all text content in the graph
 
-            # Highlight match
-            match = result['match']
-            if match in value:
-                highlighted = value.replace(match, f"[yellow]{match}[/yellow]")
-                console.print(f"    match: {highlighted}")
-            else:
-                console.print(f"    match: [yellow]{match}[/yellow]")
-        console.print()
+    Searches entity names, descriptions, and all text fields in the graph.
+    Supports plain text and regex patterns.
 
-    # Display meta results
-    if results['meta']:
-        console.print(f"[bold]Meta ({len(results['meta'])} matches):[/bold]")
-        for result in results['meta']:
-            console.print(f"  field: [cyan]{result['field']}[/cyan]")
+    Examples:
+        know search "authentication"              # Plain text search
+        know search "auth.*login" --regex         # Regex search
+        know search "API" --section references    # Search only references
+        know search "user" --field description    # Search only descriptions
+        know search "Feature.*" -rc               # Regex, case-sensitive
+        know search "impact" --all-graphs         # Search spec + code graphs
+    """
+    import re as re_module
 
-            # Truncate long values
-            value = result['value']
-            if len(value) > 100:
-                value = value[:100] + "..."
+    # Compile pattern
+    if regex:
+        try:
+            flags = 0 if case_sensitive else re_module.IGNORECASE
+            compiled_pattern = re_module.compile(pattern, flags)
+        except re_module.error as e:
+            console.print(f"[red]✗ Invalid regex pattern: {e}[/red]")
+            sys.exit(1)
+    else:
+        flags = 0 if case_sensitive else re_module.IGNORECASE
+        compiled_pattern = re_module.compile(re_module.escape(pattern), flags)
 
-            # Highlight match
-            match = result['match']
-            if match in value:
-                highlighted = value.replace(match, f"[yellow]{match}[/yellow]")
-                console.print(f"    match: {highlighted}")
-            else:
-                console.print(f"    match: [yellow]{match}[/yellow]")
-        console.print()
+    if all_graphs:
+        current_path = Path(ctx.obj['graph'].cache.graph_path).resolve()
+        graph_dir = current_path.parent
+        graph_paths = sorted(graph_dir.glob('*-graph.json'))
+
+        # Current graph first, then others
+        ordered = [current_path] + [p for p in graph_paths if p != current_path]
+        seen = set()
+        graphs_to_search = []
+        for p in ordered:
+            if p not in seen and p.exists():
+                seen.add(p)
+                graphs_to_search.append(p)
+
+        if not graphs_to_search:
+            console.print("[yellow]No graph files found[/yellow]")
+            return
+
+        any_matches = False
+        for graph_path in graphs_to_search:
+            gm = GraphManager(str(graph_path))
+            graph_data = gm.load()
+            results = _search_graph_data(graph_data, compiled_pattern, section, field)
+            label = graph_path.stem
+            if sum(len(v) for v in results.values()) > 0:
+                any_matches = True
+            _print_search_results(results, pattern, regex, case_sensitive, label=label)
+
+        if not any_matches:
+            console.print(f"[yellow]No matches found for '{pattern}' in any graph[/yellow]")
+    else:
+        graph_data = ctx.obj['graph'].load()
+        results = _search_graph_data(graph_data, compiled_pattern, section, field)
+        if sum(len(v) for v in results.values()) == 0:
+            console.print(f"[yellow]No matches found for '{pattern}'[/yellow]")
+            return
+        _print_search_results(results, pattern, regex, case_sensitive)
 
 
 @cli.command(name='find')
@@ -2225,6 +2215,10 @@ def graph_traverse(ctx, entity_id, direction):
 def check(ctx):
     """Validate graph structure and analyze health"""
     pass
+
+
+# Top-level alias: `know check ...` mirrors `know graph check ...`
+cli.add_command(check, name='check')
 
 
 def _display_validation_results(results: dict, is_valid: bool) -> None:
@@ -4350,21 +4344,20 @@ def feature_status(ctx, feature_id, json_output):
     impl_refs = [d for d in feature_deps if d.startswith('implementation:')]
 
     if impl_refs:
-        # Get code graph path from meta
-        code_graph_path = graph_data.get('meta', {}).get('code_graph_path')
-        if code_graph_path:
-            code_graph_path = Path(code_graph_path)
-            if code_graph_path.exists():
-                with open(code_graph_path, 'r') as f:
-                    code_graph_data = json.load(f)
+        # Get code graph path from meta (default to .ai/know/code-graph.json)
+        code_graph_path = graph_data.get('meta', {}).get('code_graph_path', '.ai/know/code-graph.json')
+        code_graph_path = Path(code_graph_path)
+        if code_graph_path.exists():
+            with open(code_graph_path, 'r') as f:
+                code_graph_data = json.load(f)
 
-                # Check for graph-link references pointing to this feature
-                graph_links = code_graph_data.get('references', {}).get('graph-link', {})
-                for link_key, link_data in graph_links.items():
-                    if isinstance(link_data, dict):
-                        if link_data.get('feature') == feature_id:
-                            implemented = True
-                            code_modules.append(f"module:{link_key}")
+            # Check for graph-link references pointing to this feature
+            graph_links = code_graph_data.get('references', {}).get('graph-link', {})
+            for link_key, link_data in graph_links.items():
+                if isinstance(link_data, dict):
+                    if link_data.get('feature') == feature_id:
+                        implemented = True
+                        code_modules.append(f"module:{link_key}")
 
     # === CHECK REVIEWED ===
     # Git commit with [feature:id] merged to main
@@ -5099,9 +5092,10 @@ def feature_connect(ctx, feature_name, code_entities, component):
 
     # Create graph-link references for each code entity
     for entity_id in verified_entities:
-        # Generate graph-link key from entity
+        # Generate graph-link key from feature + entity so multiple
+        # features can share a module without overwriting each other
         entity_type, entity_key = entity_id.split(':', 1)
-        link_key = entity_key  # Use entity key as link key
+        link_key = f"{feature_name}--{entity_key}"
 
         graph_link_ids.append(f"graph-link:{link_key}")
 
@@ -5808,11 +5802,9 @@ def horizons_list(ctx):
             else:
                 task_display = ""
 
-            # Check virtual status flags (planned, implemented, reviewed)
+            # Check virtual status flags (implemented, reviewed)
+            # Planned is implicit — every entity here is in a horizon
             virtual_status = []
-
-            # Planned: always true if in horizons
-            virtual_status.append("📋")
 
             # Implemented: check for code-graph links
             if entity_type == 'feature':
@@ -5821,20 +5813,19 @@ def horizons_list(ctx):
                 impl_refs = [d for d in feature_deps if d.startswith('implementation:')]
 
                 if impl_refs:
-                    code_graph_path = graph_data.get('meta', {}).get('code_graph_path')
-                    if code_graph_path:
-                        code_graph_path = Path(code_graph_path)
-                        if code_graph_path.exists():
-                            try:
-                                with open(code_graph_path, 'r') as f:
-                                    code_graph_data = json.load(f)
-                                graph_links = code_graph_data.get('references', {}).get('graph-link', {})
-                                for link_data in graph_links.values():
-                                    if isinstance(link_data, dict) and link_data.get('feature') == entity_id:
-                                        implemented = True
-                                        break
-                            except Exception:
-                                pass
+                    code_graph_path = graph_data.get('meta', {}).get('code_graph_path', '.ai/know/code-graph.json')
+                    code_graph_path = Path(code_graph_path)
+                    if code_graph_path.exists():
+                        try:
+                            with open(code_graph_path, 'r') as f:
+                                code_graph_data = json.load(f)
+                            graph_links = code_graph_data.get('references', {}).get('graph-link', {})
+                            for link_data in graph_links.values():
+                                if isinstance(link_data, dict) and link_data.get('feature') == entity_id:
+                                    implemented = True
+                                    break
+                        except Exception:
+                            pass
 
                 virtual_status.append("✅" if implemented else "⏳")
 
@@ -5869,6 +5860,7 @@ def horizons_list(ctx):
     if branch_name:
         console.print(f"[dim]Branch: {branch_name}[/dim]")
     console.print(f"[dim]Legend: ✅ completed  🔄 in-progress  🔧 changes-planned  📋 planned  ⚪ no status[/dim]")
+    console.print(f"[dim]Trailing [I R]: ✅/⏳ implementation: ref linked  ✅/⏳ commit on main tagged [feature:key][/dim]")
 
 
 SEMVER_RE = re.compile(r'^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')
@@ -6173,17 +6165,28 @@ def req(ctx):
 @req.command(name='add')
 @click.argument('feature')
 @click.argument('key')
-@click.option('--name', '-n', required=True, help='Human-readable requirement name')
-@click.option('--description', '-d', required=True, help='Testable specification')
+@click.argument('name_arg', required=False)
+@click.option('--name', '-n', 'name_opt', default=None, help='Human-readable requirement name')
+@click.option('--description', '-d', default=None, help='Testable specification (defaults to name)')
 @click.pass_context
-def req_add(ctx, feature, key, name, description):
+def req_add(ctx, feature, key, name_arg, name_opt, description):
     """Add a requirement to a feature.
 
+    The third positional arg is the human-readable name. If omitted, pass --name.
+    Description defaults to the name when not provided.
+
     Examples:
-        know req add auth login --name "User can log in" --description "..."
-        know req add checkout payment --name "Process payment" --description "..."
+        know req add auth login "User can log in"
+        know req add auth login "User can log in" --description "Form submits creds, returns token"
+        know req add checkout payment --name "Process payment"
     """
     from src.requirements import RequirementManager
+
+    name = name_arg or name_opt
+    if not name:
+        console.print("[red]✗ Requirement name required (positional or --name)[/red]")
+        sys.exit(1)
+    description = description or name
 
     rm = RequirementManager(ctx.obj['graph'])
 
@@ -6483,8 +6486,9 @@ def op_reset(ctx, feature_id, op_num):
 # INIT (standalone)
 # =============================================================================
 @cli.command()
-@click.option('--project-dir', '-p', default='.', help='Project directory to initialize')
-def init(project_dir):
+@click.argument('project_dir_arg', required=False, default=None)
+@click.option('--project-dir', '-p', default=None, help='Project directory to initialize')
+def init(project_dir_arg, project_dir):
     """Initialize know workflow in a project
 
     This command:
@@ -6499,7 +6503,10 @@ def init(project_dir):
     Examples:
         know init .
         know init /path/to/project
+        know init -p /path/to/project
     """
+    # Positional arg takes precedence over flag; default to cwd
+    project_dir = project_dir_arg or project_dir or '.'
     project_path = Path(project_dir).resolve()
 
     if not project_path.exists():
@@ -6962,6 +6969,8 @@ def serve_cmd(ctx, port, no_open):
     graph_path = str(ctx.obj['graph'].cache.graph_path)
     serve(graph_path, port=port, open_browser=not no_open, project_cwd=Path.cwd())
 
+
+# Revision: 1 — add --all-graphs flag to search command
 
 if __name__ == '__main__':
     cli()
