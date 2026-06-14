@@ -299,7 +299,7 @@ After QA test steps, verify that specification references are still accurate:
 
 **Using haiku agent**:
 - If Approved:
-  - `know -g .ai/know/spec-graph.json update feature:<name> '{"status": "done"}'` (or similar update)
+  - `know -g .ai/know/spec-graph.json nodes update feature:<name> '{"status": "done"}'` (or similar update)
   - Add review completion date to meta if possible
 - If Needs Work:
   - Keep status as "in-progress"

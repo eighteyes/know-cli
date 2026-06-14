@@ -184,8 +184,8 @@ The graph is the **SOURCE OF TRUTH** - build it first, then derive documentation
 
    3. **Verify code-graph quality**:
       ```bash
-      know -g .ai/know/code-graph.json stats  # Should show >0 dependencies!
-      know -g .ai/know/code-graph.json graph check ref-usage  # Check refs are used
+      know -g .ai/know/code-graph.json check stats  # Should show >0 dependencies!
+      know -g .ai/know/code-graph.json check usage  # Check refs are used
       ```
 
    **Manual Code Graph Creation** (if codemap not available):
@@ -195,7 +195,7 @@ The graph is the **SOURCE OF TRUTH** - build it first, then derive documentation
    4. **Use packages for grouping**: `package:auth` contains multiple auth-related modules
    5. **Add classes/functions optionally**: `class:UserAuth`, `function:validateToken` within modules
    6. **Map external deps**: `external-dep:express` and link modules that use it
-   7. **Verify non-zero dependencies**: Run `know -g .ai/know/code-graph.json stats` - should show >0 dependencies!
+   7. **Verify non-zero dependencies**: Run `know -g .ai/know/code-graph.json check stats` - should show >0 dependencies!
 
    **Cross-Graph code-link Creation**
 
@@ -226,16 +226,16 @@ The graph is the **SOURCE OF TRUTH** - build it first, then derive documentation
    - Add product-component references in code-graph to link modules → spec components
 
 6. **STEP 4: Validate BOTH graphs (validation ≠ quality!)**:
-   - `know -g .ai/know/spec-graph.json validate`
-   - `know -g .ai/know/code-graph.json validate`
+   - `know -g .ai/know/spec-graph.json check validate`
+   - `know -g .ai/know/code-graph.json check validate`
    - Ensure no errors before proceeding
 
    **CRITICAL**: Validation passing means structure is valid, NOT that the graph is useful!
 
    **Quality Checks** (do these AFTER validation):
-   - `know -g .ai/know/spec-graph.json stats` - Check entity counts are reasonable (not just 2-3 entities)
-   - `know -g .ai/know/code-graph.json stats` - **Dependencies MUST be >0** (otherwise graph is useless!)
-   - `know -g .ai/know/code-graph.json ref-usage` - Check references are actually used
+   - `know -g .ai/know/spec-graph.json check stats` - Check entity counts are reasonable (not just 2-3 entities)
+   - `know -g .ai/know/code-graph.json check stats` - **Dependencies MUST be >0** (otherwise graph is useless!)
+   - `know -g .ai/know/code-graph.json check usage` - Check references are actually used
    - If dependencies = 0, you created entities but never linked them - go back and add links!
 
 7. **STEP 5: Query the graphs to derive project.md content**:
@@ -243,19 +243,19 @@ The graph is the **SOURCE OF TRUTH** - build it first, then derive documentation
    **CRITICAL**: The graphs are the SOURCE OF TRUTH. Query them, don't bypass them!
 
    **For Purpose section**:
-   - `know -g .ai/know/spec-graph.json list-type user` - Who are the users?
-   - `know -g .ai/know/spec-graph.json list-type objective` - What do users want?
+   - `know -g .ai/know/spec-graph.json list --type user` - Who are the users?
+   - `know -g .ai/know/spec-graph.json list --type objective` - What do users want?
    - Derive project purpose from user objectives, NOT from README
 
    **For Architecture section**:
-   - `know -g .ai/know/spec-graph.json list-type feature` - What features exist?
-   - `know -g .ai/know/code-graph.json list-type module` - What modules implement them?
-   - `know -g .ai/know/code-graph.json uses --recursive feature:X` - Full dependency chains
+   - `know -g .ai/know/spec-graph.json list --type feature` - What features exist?
+   - `know -g .ai/know/code-graph.json list --type module` - What modules implement them?
+   - `know -g .ai/know/code-graph.json graph uses --recursive feature:X` - Full dependency chains
    - Use dependency tree to structure architecture, NOT manual code analysis
 
    **For Tech Stack section**:
-   - `know -g .ai/know/code-graph.json list-type external-dep` - All dependencies from graph
-   - `know -g .ai/know/code-graph.json used-by external-dep:X` - See usage patterns
+   - `know -g .ai/know/code-graph.json list --type external-dep` - All dependencies from graph
+   - `know -g .ai/know/code-graph.json graph used-by external-dep:X` - See usage patterns
 
 8. **STEP 6: Scan codebase for non-graph information**:
 
@@ -332,7 +332,7 @@ rg "class |function |const " --type-list  # Discover components
 # Use know add to create entities for discovered items
 know add component auth-handler '{"name":"Auth Handler","description":"..."}'
 know add feature user-login '{"name":"User Login","description":"..."}'
-know graph link feature:user-login component:auth-handler
+know link feature:user-login component:auth-handler
 know graph check validate                             # Ensure graph is valid
 
 # Step 3: Graph intelligence

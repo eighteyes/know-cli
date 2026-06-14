@@ -80,19 +80,29 @@ def test_add_entity(temp_graph_setup):
     """Test adding a new entity"""
     em, _ = temp_graph_setup
 
-    # Add new entity
-    success = em.add_entity("user", "developer",
-                             {"name": "Developer", "role": "dev"})
-    assert success
+    # Add new entity (add_entity returns a (success, error) tuple)
+    success, error = em.add_entity(
+        "user", "developer",
+        {"name": "Developer", "description": "Developer account"})
+    assert success, error
+    assert error is None
 
     # Verify it was added
     entity = em.get_entity("user:developer")
     assert entity is not None
     assert entity["name"] == "Developer"
 
-    # Try adding duplicate
-    success = em.add_entity("user", "developer", {"name": "Another"})
+    # Adding without required fields must fail validation
+    success, error = em.add_entity("user", "designer", {"name": "Designer"})
     assert not success
+    assert error is not None and "description" in error
+
+    # Try adding duplicate
+    success, error = em.add_entity(
+        "user", "developer",
+        {"name": "Another", "description": "Dup"})
+    assert not success
+    assert error is not None
 
 
 def test_update_entity(temp_graph_setup):

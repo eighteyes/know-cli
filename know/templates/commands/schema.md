@@ -276,7 +276,7 @@ know -g graphs/my-graph.json add <entity-type-1> example-name \
 ```bash
 # Example commands
 know add <entity> <name> '{...}'
-know graph link <from> <to>
+know link <from> <to>
 ```
 
 ## Getting Started
@@ -294,7 +294,7 @@ know -g graphs/my-<domain>.json add <entity-type> my-first \
 
 3. Validate your graph:
 ```bash
-know -g graphs/my-<domain>.json validate
+know -g graphs/my-<domain>.json check validate
 ```
 
 ## Visualization
@@ -322,12 +322,12 @@ Next steps:
 3. Try it out:
    - Use sample graph: know -g graphs/<schema-name>-sample.json add <entity-type> test-entity '{...}'
    - Create your own: cp graphs/<schema-name>-sample.json graphs/my-graph.json
-4. Validate: know -g graphs/my-graph.json validate
+4. Validate: know -g graphs/my-graph.json check validate
 
 Examples:
   know -g graphs/my-graph.json add <entity-1> example '{"name":"Example","description":"Test"}'
   know -g graphs/my-graph.json link <entity-1>:example <entity-2>:other
-  know -g graphs/my-graph.json deps <entity-1>:example
+  know -g graphs/my-graph.json graph uses <entity-1>:example
 ```
 
 ---
@@ -429,7 +429,7 @@ User: [Selects Yes]
           1. Review: cat schemas/conversation-memory.json
           2. Try it: know -g graphs/conversation-memory-sample.json add conversation first-chat \
                       '{"name":"First Chat","description":"Initial conversation","date":"2024-12-13"}'
-          3. Validate: know -g graphs/conversation-memory-sample.json validate
+          3. Validate: know -g graphs/conversation-memory-sample.json check validate
 ```
 
 ---
@@ -520,11 +520,11 @@ know -g graphs/my-memory.json add concept schema-abstraction \
 know -g graphs/my-memory.json link conversation:chat-001 concept:schema-abstraction
 
 # Query relationships
-know -g graphs/my-memory.json deps conversation:chat-001
-know -g graphs/my-memory.json used-by concept:schema-abstraction
+know -g graphs/my-memory.json graph uses conversation:chat-001
+know -g graphs/my-memory.json graph used-by concept:schema-abstraction
 
 # Validate against your schema
-know -g graphs/my-memory.json validate
+know -g graphs/my-memory.json check validate
 ```
 
 **Note**: Current know tool needs schema-awareness added. This command generates schemas ready for when know becomes schema-agnostic.

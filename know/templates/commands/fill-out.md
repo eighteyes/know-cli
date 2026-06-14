@@ -45,10 +45,10 @@ Use `/know:fill-out` when:
 ```bash
 # Activate the know-tool skill
 # Then measure current state
-know -g .ai/know/spec-graph.json stats
-know -g .ai/know/spec-graph.json coverage
-know -g .ai/know/spec-graph.json gap-summary
-know -g .ai/know/code-graph.json stats
+know -g .ai/know/spec-graph.json check stats
+know -g .ai/know/spec-graph.json graph coverage
+know -g .ai/know/spec-graph.json check gap-summary
+know -g .ai/know/code-graph.json check stats
 ```
 
 **Create TodoWrite tracker**:
@@ -244,10 +244,10 @@ know -g .ai/know/spec-graph.json link feature:<name> data-model:<model-key> inte
 #### 3H. Validate Spec-Graph
 
 ```bash
-know -g .ai/know/spec-graph.json validate
-know -g .ai/know/spec-graph.json gap-missing     # Check for missing connections
-know -g .ai/know/spec-graph.json gap-summary     # Check completeness
-know -g .ai/know/spec-graph.json coverage        # Measure coverage percentage
+know -g .ai/know/spec-graph.json check validate
+know -g .ai/know/spec-graph.json check gap-missing     # Check for missing connections
+know -g .ai/know/spec-graph.json check gap-summary     # Check completeness
+know -g .ai/know/spec-graph.json graph coverage        # Measure coverage percentage
 ```
 
 **Target**: 70%+ completion, all features have actions, most components have operations
@@ -310,9 +310,9 @@ know -g .ai/know/code-graph.json link module:graph module:cache
 #### 4D. Validate Code-Graph
 
 ```bash
-know -g .ai/know/code-graph.json validate
-know -g .ai/know/code-graph.json cycles        # Check for circular dependencies
-know -g .ai/know/code-graph.json stats         # Verify entity counts and dependencies
+know -g .ai/know/code-graph.json check validate
+know -g .ai/know/code-graph.json check cycles        # Check for circular dependencies
+know -g .ai/know/code-graph.json check stats         # Verify entity counts and dependencies
 ```
 
 **If cycles detected**: Break them by removing the least important dependencies.
@@ -354,16 +354,16 @@ Edit `.ai/know/code-graph.json` → `references.product-component`:
 
 ```bash
 # Validate structure
-know -g .ai/know/spec-graph.json validate
-know -g .ai/know/code-graph.json validate
+know -g .ai/know/spec-graph.json check validate
+know -g .ai/know/code-graph.json check validate
 
 # Check quality metrics
-know -g .ai/know/spec-graph.json stats
-know -g .ai/know/spec-graph.json gap-summary
-know -g .ai/know/spec-graph.json coverage      # AIM FOR 100%
+know -g .ai/know/spec-graph.json check stats
+know -g .ai/know/spec-graph.json check gap-summary
+know -g .ai/know/spec-graph.json graph coverage      # AIM FOR 100%
 
-know -g .ai/know/code-graph.json stats
-know -g .ai/know/code-graph.json ref-usage     # Check references are used
+know -g .ai/know/code-graph.json check stats
+know -g .ai/know/code-graph.json check usage     # Check references are used
 ```
 
 **Quality Checklist**:
@@ -384,7 +384,7 @@ know -g .ai/know/code-graph.json ref-usage     # Check references are used
 ### STEP 7: Run Coverage Analysis & Connect Disconnected Entities
 
 ```bash
-know -g .ai/know/spec-graph.json coverage
+know -g .ai/know/spec-graph.json graph coverage
 ```
 
 **If coverage < 100%**:
@@ -403,21 +403,21 @@ know -g .ai/know/spec-graph.json coverage
 
 ```bash
 # Query for project.md content
-know -g .ai/know/spec-graph.json list-type user
-know -g .ai/know/spec-graph.json list-type objective
-know -g .ai/know/spec-graph.json list-type feature
-know -g .ai/know/code-graph.json list-type package
-know -g .ai/know/code-graph.json list-type module
+know -g .ai/know/spec-graph.json list --type user
+know -g .ai/know/spec-graph.json list --type objective
+know -g .ai/know/spec-graph.json list --type feature
+know -g .ai/know/code-graph.json list --type package
+know -g .ai/know/code-graph.json list --type module
 
 # Get details
 know -g .ai/know/spec-graph.json get user:developer
-know -g .ai/know/spec-graph.json uses user:developer
+know -g .ai/know/spec-graph.json graph uses user:developer
 
 # Get stats
-know -g .ai/know/spec-graph.json stats
-know -g .ai/know/spec-graph.json gap-summary
-know -g .ai/know/spec-graph.json coverage
-know -g .ai/know/code-graph.json stats
+know -g .ai/know/spec-graph.json check stats
+know -g .ai/know/spec-graph.json check gap-summary
+know -g .ai/know/spec-graph.json graph coverage
+know -g .ai/know/code-graph.json check stats
 ```
 
 **Write `.ai/know/project.md`** with:
@@ -443,17 +443,17 @@ know -g .ai/know/code-graph.json stats
 
 ```bash
 # Final checks
-know -g .ai/know/spec-graph.json validate
-know -g .ai/know/spec-graph.json coverage
-know -g .ai/know/code-graph.json validate
+know -g .ai/know/spec-graph.json check validate
+know -g .ai/know/spec-graph.json graph coverage
+know -g .ai/know/code-graph.json check validate
 
 # Display final stats
 echo "=== SPEC-GRAPH ==="
-know -g .ai/know/spec-graph.json stats
-know -g .ai/know/spec-graph.json gap-summary
+know -g .ai/know/spec-graph.json check stats
+know -g .ai/know/spec-graph.json check gap-summary
 
 echo "=== CODE-GRAPH ==="
-know -g .ai/know/code-graph.json stats
+know -g .ai/know/code-graph.json check stats
 ```
 
 **Present to user**:
@@ -493,7 +493,7 @@ know -g .ai/know/code-graph.json stats
 
 3. **Use Actual Imports**: For code-graph, use the import analysis from exploration. Don't guess dependencies.
 
-4. **Connect Everything**: Every entity should trace back to a user. Use `know coverage` to verify.
+4. **Connect Everything**: Every entity should trace back to a user. Use `know graph coverage` to verify.
 
 5. **Fix Cycles Immediately**: If code-graph has cycles, break them by removing the least important dependency.
 
@@ -509,7 +509,7 @@ know -g .ai/know/code-graph.json stats
 
 ```bash
 # Step 1: Measure current state
-know -g .ai/know/spec-graph.json coverage
+know -g .ai/know/spec-graph.json graph coverage
 # Output: 42% coverage, 25 entities, 18 dependencies
 
 # Step 2: Launch parallel exploration agents
@@ -526,7 +526,7 @@ know -g .ai/know/spec-graph.json coverage
 # Add 8 product-component references
 
 # Step 6: Validate
-know -g .ai/know/spec-graph.json coverage
+know -g .ai/know/spec-graph.json graph coverage
 # Output: 100% coverage, 85 entities, 92 dependencies ✅
 
 # Step 7: Generate project.md from queries

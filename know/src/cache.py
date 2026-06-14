@@ -102,7 +102,7 @@ class GraphCache:
         return {
             "meta": {
                 "version": "1.0.0",
-                "phases": {}
+                "horizons": {}
             },
             "references": {},
             "entities": {},

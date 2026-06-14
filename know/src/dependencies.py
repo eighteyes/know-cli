@@ -303,20 +303,24 @@ class DependencyManager:
         Returns:
             List of entity IDs in dependency order (dependencies before dependents),
             or empty list if graph has cycles
+
+        Only nodes that appear as keys in the graph section are ordered. A
+        dependency that is not itself a graph node (e.g. a terminal reference)
+        is a leaf and does not block its dependents — it is not counted toward
+        in-degree, otherwise such dependents could never be scheduled.
         """
         data = self.graph.get_graph()
         graph = data.get('graph', {})
 
-        # Build in-degree map
-        in_degree = defaultdict(int)
-        for node in graph:
-            in_degree[node] = 0
-
+        # In-degree = number of a node's dependencies that are themselves graph
+        # nodes (the only ones that must be produced before this node).
+        in_degree = {node: 0 for node in graph}
         for node, node_data in graph.items():
             for dep in node_data.get('depends_on', []):
-                in_degree[node] += 1
+                if dep in graph:
+                    in_degree[node] += 1
 
-        # Queue nodes with no dependencies
+        # Queue nodes with no graph-node dependencies (build them first)
         queue = deque([node for node in graph if in_degree[node] == 0])
         result = []
 
@@ -324,11 +328,12 @@ class DependencyManager:
             node = queue.popleft()
             result.append(node)
 
-            # Reduce in-degree for dependents
+            # Reduce in-degree for graph nodes that depend on this one
             for dependent in self.get_dependents(node):
-                in_degree[dependent] -= 1
-                if in_degree[dependent] == 0:
-                    queue.append(dependent)
+                if dependent in in_degree:
+                    in_degree[dependent] -= 1
+                    if in_degree[dependent] == 0:
+                        queue.append(dependent)
 
         # If we didn't process all nodes, there are cycles
         if len(result) != len(graph):

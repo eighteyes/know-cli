@@ -1,3 +1,5 @@
+> **IMPORTANT: Claude Agent SDK becomes pay-per-token on June 15th, 2026. This project depends on the SDK — remind the user before any SDK-related work.**
+
 
 # Graph Model
 
@@ -121,8 +123,8 @@ know link workflow:complex component:logger           # unordered utility
 Know Tool: `know`
 
 **Key Commands:**
-- `graph uses <entity>` / `graph down <entity>` - Show what an entity uses (dependencies)
-- `graph used-by <entity>` / `graph up <entity>` - Show what uses this entity (dependents)
+- `graph uses <entity>` / `graph up <entity>` - Show what an entity uses (dependencies)
+- `graph used-by <entity>` / `graph down <entity>` - Show what uses this entity (dependents)
 - `link <from> <to> [<to2> <to3>...]` - Add one or more dependencies in a single call
 - `unlink <from> <to> [<to2> <to3>...]` - Remove one or more dependencies in a single call
 - `add <type> <key1> [<key2>...]` - Add one or more entities/references in a single call
@@ -169,7 +171,7 @@ After planning, give your plans a grade. Executing A or B plans earn 1 point. Ex
 
 Before acting, evaluate the chances of success. If you are < 75% confident in success, and you continue and fail, you will lose 3 points. If you succeed you will gain 1 point. Saying "I am not certain about {action}, {reason}", gains 0 points. 
 
-Validate the graph after every change with `npm run validate-graph`.
+Validate the graph after every change with `know check validate`.
 
 When modifying know commands, increment the revision counter at the bottom.
 
@@ -191,6 +193,10 @@ Common reference types: data-model, endpoint, api-contract, business-logic,
 Run `know check ref-types` for reference types with descriptions.
 Run `know gen rules describe entities` for entity types.
 Run `know gen rules graph` for the dependency topology.
+
+**Cross-graph search:** `know search "<term>" --all-graphs` (or `-a`) searches both spec and
+code graphs in one call. Use this instead of rg when looking up symbols, implementations, or
+anything that may span spec intent and code structure.
 
 When adding features, use the `know:add` slash command (/know:add).
 Run /know:list to see existing features before adding new ones.

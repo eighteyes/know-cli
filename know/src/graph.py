@@ -65,6 +65,15 @@ class GraphManager:
 
         return result
 
+    def save(self, data: Dict[str, Any]) -> bool:
+        """Alias for save_graph() for backward compatibility.
+
+        Several managers (deprecation, op_manager, reference_tools, dependencies)
+        call self.graph.save(); without this alias those commands crash with
+        AttributeError. Mirrors the load()/get_graph() alias above.
+        """
+        return self.save_graph(data)
+
     def _is_spec_graph(self) -> bool:
         """Return True if this graph is a spec graph (by filename)."""
         return self.cache.graph_path.name == 'spec-graph.json'
@@ -273,9 +282,18 @@ class GraphManager:
         entities = self.get_entities()
         refs = self.get_references()
 
+        # Build the set of valid node IDs as "type:key" — entities and
+        # references are nested {type: {key: data}}, so the bare top-level
+        # keys are TYPES, not node IDs. Flatten to match graph node ids.
         all_nodes = set()
-        all_nodes.update(entities.keys())
-        all_nodes.update(refs.keys())
+        for etype, elist in entities.items():
+            if isinstance(elist, dict):
+                for ename in elist:
+                    all_nodes.add(f"{etype}:{ename}")
+        for rtype, rlist in refs.items():
+            if isinstance(rlist, dict):
+                for rname in rlist:
+                    all_nodes.add(f"{rtype}:{rname}")
 
         for node, node_deps in deps.items():
             if node not in all_nodes:
@@ -300,10 +318,15 @@ class GraphManager:
         return issues
 
     def topological_sort(self) -> List[str]:
-        """Get topological ordering of graph (build order)"""
+        """Get topological ordering of graph in build order.
+
+        Edges run dependent → dependency, so nx.topological_sort yields
+        dependents first. Build order requires dependencies first, so the
+        result is reversed to put each node after everything it depends on.
+        """
         graph = self.build_nx_graph()
         try:
-            return list(nx.topological_sort(graph))
+            return list(reversed(list(nx.topological_sort(graph))))
         except nx.NetworkXError:
             # Graph has cycles
             return []

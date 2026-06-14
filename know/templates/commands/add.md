@@ -130,7 +130,7 @@ Add feature to spec-graph. **Use full QA answers as entity descriptions** — no
 ### 4a. Feature Entity
 ```bash
 know add feature <name> '{"name":"...","description":"<full description from QA, not a summary>"}'
-know graph link objective:<name> feature:<name>   # for each objective
+know link objective:<name> feature:<name>   # for each objective
 know horizons add pending feature:<name>
 ```
 

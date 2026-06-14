@@ -23,7 +23,7 @@
       "execution-trace", "call-graph", "control-flow", "data-flow",
       "side-effect", "error-path", "code-module", "test-spec",
       "requirement", "interface", "permission",
-      "code-link", "open-question"
+      "code-link", "graph-link", "implementation", "open-question"
     ],
     "validation": "References are always valid dependencies and bypass entity-to-entity dependency rules",
     "examples": [
@@ -84,6 +84,8 @@
     "error-path": "Exception handling, error propagation, and recovery strategies",
     "code-module": "[DEPRECATED: use code-link] Cross-reference to code-level modules in code-graph.json",
     "code-link": "Cross-graph link from a spec entity (feature/component) to implementing code entities. Shape: { modules: [...], classes: [...], packages: [...], status: 'planned|in-progress|complete' }",
+    "graph-link": "Cross-graph link from a code entity (in code-graph.json) back to the spec entity it implements. Written by 'feature connect'.",
+    "implementation": "Spec→code implementation pointer grouping the graph-link references that realize a feature. Written by 'feature connect' and read by 'feature validate'.",
     "test-spec": "Reusable test specification that may apply to multiple components",
     "requirement": "Functional or non-functional specification that the system must satisfy",
     "interface": "User interface screen or page in the application",

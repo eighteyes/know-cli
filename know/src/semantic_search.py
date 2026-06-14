@@ -162,8 +162,12 @@ class SearchIndex:
 
         idf = {}
         for word in vocabulary:
-            # IDF = log(N / (1 + df))
-            idf[word] = math.log(doc_count / (1 + word_doc_count[word]))
+            # Smoothed IDF = log((N + 1) / (1 + df)) + 1
+            # The +1 floor keeps IDF >= ~1 for every term, so exact keyword
+            # matches score > 0 even on tiny (1-2 entity) graphs. The plain
+            # log(N / (1 + df)) went zero/negative on small N, making `find`
+            # return nothing for early-adoption graphs.
+            idf[word] = math.log((doc_count + 1) / (1 + word_doc_count[word])) + 1
 
         # Compute TF-IDF vectors for each document
         vectors = {}
@@ -201,7 +205,8 @@ class SearchIndex:
         Returns:
             Embedding index data or None if not available
         """
-        # TODO: Phase 4 - implement embedding support via LLMProvider
+        # Embedding-based search is not implemented; find/related use lexical
+        # TF-IDF ranking only. Returning None keeps callers on the TF-IDF path.
         return None
 
     def build(self, use_embeddings: bool = False) -> None:

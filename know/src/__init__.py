@@ -10,7 +10,6 @@ from .cache import GraphCache
 from .dependencies import DependencyManager
 from .validation import GraphValidator, ContractValidator
 from .generators import SpecGenerator
-from .llm import LLMManager, LLMProvider, MockProvider
 from .async_graph import AsyncGraphManager, AsyncGraphPool, get_graph
 from .diff import GraphDiff
 from .feature_tracker import FeatureTracker, create_feature_config
@@ -39,9 +38,6 @@ __all__ = [
     "GraphValidator",
     "ContractValidator",
     "SpecGenerator",
-    "LLMManager",
-    "LLMProvider",
-    "MockProvider",
     "AsyncGraphManager",
     "AsyncGraphPool",
     "get_graph",

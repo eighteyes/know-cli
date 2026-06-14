@@ -87,13 +87,13 @@ class CodeGraphGenerator:
             "graph": {}
         }
 
-        # PRESERVE: Copy existing product-component references (manual curation)
-        if 'product-component' in existing_refs:
-            code_graph['references']['product-component'] = existing_refs['product-component']
-
-        # PRESERVE: Copy existing external-dep references
-        if 'external-dep' in existing_refs:
-            code_graph['references']['external-dep'] = existing_refs['external-dep']
+        # PRESERVE: Copy ALL existing references (manual curation + cross-links).
+        # Generation only produces entities, import edges, and external-dep; every
+        # other reference type (code-link, graph-link, implementation, spec-link,
+        # product-component, ...) is human-authored and MUST survive regeneration.
+        # external-dep is preserved here and then extended by _merge_external_deps.
+        for ref_type, refs in existing_refs.items():
+            code_graph['references'][ref_type] = refs
 
         # GENERATE: Entities from codemap modules
         self._generate_entities(codemap, code_graph)

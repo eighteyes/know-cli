@@ -64,6 +64,25 @@ def suggest_did_you_mean(graph_data, query, include_refs=True):
             console.print(f"[yellow]    {m}[/yellow]")
 
 
+def require_node_exists(ctx, node_id, include_refs=True):
+    """Exit 1 with a 'not found' message if node_id is not a defined entity/reference.
+
+    Read/query commands must not silently succeed on a typo'd or nonexistent ID:
+    an agent treating this CLI as ground truth would otherwise get a confident,
+    wrong answer (e.g. "feature:tpyo is not used by anything", exit 0).
+    """
+    graph_data = ctx.obj['graph'].load()
+    if ':' in node_id:
+        ntype, key = node_id.split(':', 1)
+        if key in graph_data.get('entities', {}).get(ntype, {}):
+            return
+        if include_refs and key in graph_data.get('references', {}).get(ntype, {}):
+            return
+    console.print(f"[red]✗ '{node_id}' not found[/red]")
+    suggest_did_you_mean(graph_data, node_id, include_refs=include_refs)
+    sys.exit(1)
+
+
 CONTEXT_SETTINGS = dict(help_option_names=['-h', '--help'])
 
 
@@ -812,7 +831,7 @@ def search(ctx, pattern, regex, case_sensitive, section, field, all_graphs):
 @cli.command(name='find')
 @click.argument('query')
 @click.option('--limit', '-n', type=int, default=10, help='Maximum results to return')
-@click.option('--threshold', '-t', type=float, default=0.3, help='Minimum similarity score (0-1)')
+@click.option('--threshold', '-t', type=float, default=0.1, help='Minimum similarity score (0-1)')
 @click.option('--section', '-s', type=click.Choice(['all', 'entities', 'references']),
               default='all', help='Section to search')
 @click.pass_context
@@ -836,8 +855,15 @@ def find(ctx, query, limit, threshold, section):
     # Execute search
     results = searcher.find(query, limit=limit, threshold=threshold, section=section)
 
+    if not results and threshold > 0:
+        # Nothing cleared the threshold — fall back to best-effort ranked matches
+        # so a reasonable query never silently returns empty.
+        results = searcher.find(query, limit=limit, threshold=0.0, section=section)
+        if results:
+            console.print(f"[dim]No matches above threshold {threshold}; showing best matches:[/dim]\n")
+
     if not results:
-        console.print(f"[dim]No results found for '{query}'[/dim]")
+        console.print(f"[dim]No results found for '{query}'. Try different terms or '-t 0'.[/dim]")
         return
 
     console.print(f"[bold]Found {len(results)} semantic matches:[/bold]\n")
@@ -1534,6 +1560,7 @@ def graph_uses(ctx, entity_path, recursive):
         know graph uses feature:auth --direct
         know graph uses component:login-form --recursive
     """
+    require_node_exists(ctx, entity_path)
     deps = ctx.obj['graph'].find_dependencies(entity_path, recursive)
 
     if not deps:
@@ -1572,6 +1599,7 @@ def graph_used_by(ctx, entity_path, recursive):
         know graph used-by action:login --direct
         know graph used-by data-model:user-profile
     """
+    require_node_exists(ctx, entity_path)
     deps = ctx.obj['graph'].find_dependents(entity_path, recursive)
 
     if not deps:
@@ -1608,6 +1636,7 @@ def graph_connect(ctx, entity_id, max):
         know graph connect feature:auth
         know graph connect component:api-client --max 10
     """
+    require_node_exists(ctx, entity_id)
     suggestions = ctx.obj['deps'].suggest_connections(entity_id, max)
 
     if not suggestions:
@@ -3786,62 +3815,48 @@ def gen_trace(ctx, entity_id, code_graph, spec_graph):
         console.print("  [dim](no downstream dependents)[/dim]")
 
     # === CROSS-GRAPH LINKS ===
-    if is_spec_graph and code_graph:
-        # Starting from spec-graph, look for modules that link to this component
-        console.print(f"\n[bold magenta]🔗 CROSS-GRAPH LINKS (Code Graph):[/bold magenta]\n")
+    # Resolve the entity's own code-link references (written by `graph cross connect`).
+    # These live on whichever graph we're in, so cross-graph tracing needs no extra
+    # file. (The previous version read the deprecated, empty 'product-component' ref
+    # behind a -c/-s flag, so linked entities always reported "no code".)
+    code_link_refs = current_graph_data.get('references', {}).get('code-link', {})
+    entity_deps = current_graph_data.get('graph', {}).get(entity_id, {}).get('depends_on', [])
+    code_link_keys = [d.split(':', 1)[1] for d in entity_deps if d.startswith('code-link:')]
 
-        code_graph_path = Path(code_graph)
-        if code_graph_path.exists():
-            with open(code_graph_path, 'r') as f:
-                code_graph_data = json.load(f)
-
-            # Find product-component references that point to this entity
-            linked_modules = []
-            for ref_key, ref_data in code_graph_data.get('references', {}).get('product-component', {}).items():
+    if is_spec_graph:
+        console.print(f"\n[bold magenta]🔗 CROSS-GRAPH LINKS (Code):[/bold magenta]\n")
+        linked_code = []
+        for key in code_link_keys:
+            ref = code_link_refs.get(key, {})
+            linked_code.extend(ref.get('modules', []))
+            linked_code.extend(ref.get('classes', []))
+            linked_code.extend(ref.get('packages', []))
+        # Fallback: legacy product-component refs in an explicitly provided code-graph
+        if not linked_code and code_graph and Path(code_graph).exists():
+            with open(code_graph, 'r') as f:
+                legacy = json.load(f)
+            for ref_key, ref_data in legacy.get('references', {}).get('product-component', {}).items():
                 if ref_data.get('component') == entity_id:
-                    linked_modules.append(f"module:{ref_key}")
-
-            if linked_modules:
-                for mod in sorted(linked_modules):
-                    console.print(f"  • {mod} (implements this component)")
-            else:
-                console.print("  [dim](no code modules implement this component)[/dim]")
+                    linked_code.append(f"module:{ref_key}")
+        if linked_code:
+            for c in sorted(set(linked_code)):
+                console.print(f"  • {c} (implements this entity)")
         else:
-            console.print(f"  [red]Code graph not found: {code_graph}[/red]")
-
-    elif not is_spec_graph and spec_graph:
-        # Starting from code-graph, show what spec components this module implements
-        console.print(f"\n[bold magenta]🔗 CROSS-GRAPH LINKS (Spec Graph):[/bold magenta]\n")
-
-        # Extract module name from entity_id (e.g., "module:auth-handler" -> "auth-handler")
-        if entity_id.startswith('module:'):
-            module_key = entity_id.split(':', 1)[1]
-
-            # Check product-component references
-            product_refs = current_graph_data.get('references', {}).get('product-component', {})
-            if module_key in product_refs:
-                ref_data = product_refs[module_key]
-                component = ref_data.get('component', 'N/A')
-                feature = ref_data.get('feature', 'N/A')
-
-                console.print(f"  • Implements: {component}")
-                console.print(f"  • Part of feature: {feature}")
-
-                # Load spec graph and show upstream/downstream for the component
-                if spec_graph:
-                    spec_graph_path = Path(spec_graph)
-                    if spec_graph_path.exists():
-                        console.print(f"\n  [dim]Tracing {component} in spec graph...[/dim]")
-                    else:
-                        console.print(f"  [red]Spec graph not found: {spec_graph}[/red]")
-            else:
-                console.print("  [dim](this module doesn't implement any spec components)[/dim]")
+            console.print("  [dim](no code linked — run 'know graph cross connect')[/dim]")
+    else:
+        console.print(f"\n[bold magenta]🔗 CROSS-GRAPH LINKS (Spec):[/bold magenta]\n")
+        linked_spec = []
+        for key in code_link_keys:
+            ref = code_link_refs.get(key, {})
+            if ref.get('feature'):
+                linked_spec.append(ref['feature'])
+            if ref.get('component'):
+                linked_spec.append(ref['component'])
+        if linked_spec:
+            for s in sorted(set(linked_spec)):
+                console.print(f"  • {s} (this code implements)")
         else:
-            console.print("  [dim](cross-graph links only work for module entities)[/dim]")
-
-    elif not code_graph and not spec_graph:
-        console.print(f"\n[dim]Tip: Use -c and -s flags to trace across graphs[/dim]")
-        console.print(f"[dim]Example: know -g .ai/know/spec-graph.json gen trace {entity_id} -c .ai/know/code-graph.json[/dim]")
+            console.print("  [dim](this code isn't linked to any spec entity)[/dim]")
 
     console.print()
 
@@ -3880,92 +3895,55 @@ def gen_trace_matrix(ctx, entity_type, full):
         console.print(f"[yellow]No {entity_type} entities found[/yellow]")
         return
 
-    # Chain order for tracing upward
-    chain_order = ['operation', 'component', 'action', 'feature', 'objective', 'user']
+    # Product hierarchy, ordered implementation (low) -> user (high).
+    # depends_on edges point DOWN this list (user -> ... -> operation), so
+    # get_dependents() walks UP toward the user and get_dependencies() walks
+    # DOWN toward implementation. (The previous version had these reversed,
+    # so every chain collapsed to a single node -> "(no chain)".)
+    chain_order = ['operation', 'component', 'action', 'workflow', 'feature', 'objective', 'user']
     if not full:
-        chain_order = ['component', 'action', 'feature', 'objective', 'user']
+        chain_order = ['component', 'action', 'workflow', 'feature', 'objective', 'user']
+
+    def _rank(entity):
+        try:
+            return chain_order.index(entity.split(':')[0])
+        except ValueError:
+            return None
 
     for entity_id in sorted(target_entities):
-        # Build the trace chain going upstream
-        chain = [entity_id]
-        current = entity_id
+        start_rank = _rank(entity_id)
 
-        # Find upstream path
-        visited = set()
+        # Walk UP toward the user via dependents, taking the closest level up each step.
+        up_chain = [entity_id]
+        current, cur_rank, visited = entity_id, start_rank, set()
         while current and current not in visited:
             visited.add(current)
-            # Get what this entity depends on (upstream)
-            upstream = deps.get_dependencies(current)
-            if not upstream:
+            candidates = [(_rank(d), d) for d in deps.get_dependents(current)]
+            candidates = [(r, d) for r, d in candidates
+                          if r is not None and (cur_rank is None or r > cur_rank)]
+            if not candidates:
                 break
+            cur_rank, current = min(candidates, key=lambda c: c[0])
+            up_chain.append(current)
 
-            # Find the next entity in the chain order
-            current_type = current.split(':')[0]
-            try:
-                current_idx = chain_order.index(current_type)
-            except ValueError:
-                current_idx = -1
-
-            next_entity = None
-            for up in upstream:
-                up_type = up.split(':')[0]
-                try:
-                    up_idx = chain_order.index(up_type)
-                    if up_idx > current_idx:
-                        next_entity = up
-                        break
-                except ValueError:
-                    continue
-
-            if next_entity:
-                chain.append(next_entity)
-                current = next_entity
-            else:
-                break
-
-        # Also trace downstream for context
-        downstream_chain = []
-        current = entity_id
-        visited = set()
+        # Walk DOWN toward implementation via dependencies, closest level down each step.
+        down_chain = []
+        current, cur_rank, visited = entity_id, start_rank, set()
         while current and current not in visited:
             visited.add(current)
-            # Get what depends on this entity (downstream)
-            downstream = deps.get_dependents(current)
-            if not downstream:
+            candidates = [(_rank(d), d) for d in deps.get_dependencies(current)]
+            candidates = [(r, d) for r, d in candidates
+                          if r is not None and (cur_rank is None or r < cur_rank)]
+            if not candidates:
                 break
+            cur_rank, current = max(candidates, key=lambda c: c[0])
+            down_chain.append(current)
 
-            current_type = current.split(':')[0]
-            try:
-                current_idx = chain_order.index(current_type)
-            except ValueError:
-                current_idx = len(chain_order)
+        # Assemble user -> ... -> entity -> ... -> operation
+        full_chain = list(reversed(up_chain)) + down_chain
 
-            next_entity = None
-            for down in downstream:
-                down_type = down.split(':')[0]
-                try:
-                    down_idx = chain_order.index(down_type)
-                    if down_idx < current_idx:
-                        next_entity = down
-                        break
-                except ValueError:
-                    continue
-
-            if next_entity:
-                downstream_chain.append(next_entity)
-                current = next_entity
-            else:
-                break
-
-        # Combine: downstream (reversed) + current chain (reversed to show user first)
-        full_chain = list(reversed(chain))
-        if downstream_chain:
-            full_chain.extend(downstream_chain)
-
-        # Print the chain
         if len(full_chain) > 1:
-            chain_str = " → ".join(full_chain)
-            console.print(f"  {chain_str}")
+            console.print(f"  {' → '.join(full_chain)}")
         else:
             console.print(f"  {entity_id} [dim](no chain)[/dim]")
 
@@ -4314,6 +4292,8 @@ def feature_status(ctx, feature_id, json_output):
     # Auto-add feature: prefix if missing
     if not feature_id.startswith('feature:'):
         feature_id = f'feature:{feature_id}'
+
+    require_node_exists(ctx, feature_id, include_refs=False)
 
     graph = ctx.obj['graph']
     graph_data = graph.load()
@@ -6534,8 +6514,8 @@ def init(project_dir_arg, project_dir):
     if copied_commands:
         console.print(f"[green]✓[/green] Copied slash commands: {', '.join(copied_commands)}")
 
-    # 2. Copy know-tool skill
-    skill_source = Path(__file__).parent.parent / ".claude" / "skills" / "know-tool"
+    # 2. Copy know-tool skill (shipped under templates/, so it survives npm packaging)
+    skill_source = Path(__file__).parent / "templates" / "skills" / "know-tool"
     skill_dest = project_path / ".claude" / "skills" / "know-tool"
 
     if skill_source.exists():
@@ -6543,7 +6523,7 @@ def init(project_dir_arg, project_dir):
         if skill_dest.exists():
             shutil.rmtree(skill_dest)
         shutil.copytree(skill_source, skill_dest)
-        console.print(f"[green]✓[/green] Installed know-tool skill (replaced)")
+        console.print(f"[green]✓[/green] Installed know-tool skill")
     else:
         console.print(f"[yellow]⚠[/yellow] know-tool skill not found at {skill_source}")
 
@@ -6580,19 +6560,33 @@ def init(project_dir_arg, project_dir):
     else:
         console.print(f"[yellow]⚠[/yellow] {project_md} already exists")
 
-    # 5. Check for graphs
+    # 5. Create a starting spec-graph so the project isn't a dead end after init.
     spec_graph = know_dir / "spec-graph.json"
     code_graph = know_dir / "code-graph.json"
 
     if spec_graph.exists():
         console.print(f"[green]✓[/green] spec-graph.json exists")
     else:
-        console.print(f"[yellow]⚠[/yellow] spec-graph.json not found (create manually or use existing tools)")
+        starter_graph = {
+            "meta": {
+                "version": "1.0.0",
+                "project": {"name": project_path.name},
+                "horizons": {},
+                "concerns": [],
+                "out_of_scope": [],
+            },
+            "references": {},
+            "entities": {},
+            "graph": {},
+        }
+        with open(spec_graph, "w") as f:
+            json.dump(starter_graph, f, indent=2)
+        console.print(f"[green]✓[/green] Created starter spec-graph.json")
 
     if code_graph.exists():
         console.print(f"[green]✓[/green] code-graph.json exists")
     else:
-        console.print(f"[dim]  code-graph.json not found (optional)[/dim]")
+        console.print(f"[dim]  code-graph.json not found (run 'know gen code-graph' to generate)[/dim]")
 
     # 6. Install graph protection hook
     hooks_source = Path(__file__).parent / "templates" / "hooks"
@@ -6799,7 +6793,14 @@ def viz_dot(ctx, output, fmt, types, depth, refs, entity):
         include_refs=refs,
     )
     data = v.extract()
-    rendered = v.render_to_file(data, output, fmt=fmt)
+    try:
+        rendered = v.render_to_file(data, output, fmt=fmt)
+    except Exception as e:
+        # check_available() only confirms the Python 'graphviz' package; the
+        # system 'dot' binary can still be missing, which raises at render time.
+        console.print(f"[red]✗ Graphviz render failed:[/red] {e}")
+        console.print("[dim]Install the system Graphviz binary (e.g. 'brew install graphviz' or 'apt install graphviz').[/dim]")
+        sys.exit(1)
     console.print(f"[green]✓ Rendered to {rendered}[/green]")
 
 
@@ -6936,6 +6937,12 @@ def viz_fzf(ctx, types, refs):
         console.print(f"[red]✗ fzf not available: {msg}[/red]")
         sys.exit(1)
 
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        # Without a TTY, fzf blocks forever waiting on interactive input.
+        console.print("[red]✗ 'viz fzf' needs an interactive terminal.[/red]")
+        console.print("[dim]Run it directly in a shell (not piped or from an agent). Try 'know viz tree' for non-interactive output.[/dim]")
+        sys.exit(1)
+
     v = FzfPicker(
         ctx.obj['graph'],
         entity_types=types or None,
@@ -6973,4 +6980,4 @@ def serve_cmd(ctx, port, no_open):
 # Revision: 1 — add --all-graphs flag to search command
 
 if __name__ == '__main__':
-    cli()
+    cli(prog_name='know')

@@ -42,7 +42,7 @@ Your goal is to:
    c. **Create the Link(s)**
       - Use `know -g .ai/know/spec-graph.json link <from> <to1> [<to2> <to3>...]` — pass all targets in one call
       - Cross-link freely: an entity can depend on multiple parents, and a node can be shared across different branches (e.g. both feature:A and feature:B can link the same action or component)
-      - Validate: `know -g .ai/know/spec-graph.json validate`
+      - Validate: `know -g .ai/know/spec-graph.json check validate`
 
 4. **Track Progress**
    - After each connection, re-run coverage check with `know graph coverage`
@@ -51,7 +51,7 @@ Your goal is to:
 
 5. **Final Validation**
    - Run: `know graph coverage`
-   - Run: `know -g .ai/know/spec-graph.json validate` (note: may show warnings for existing schema violations)
+   - Run: `know -g .ai/know/spec-graph.json check validate` (note: may show warnings for existing schema violations)
    - Show final coverage percentage
 
 ## Connection Rules (follow dependency-rules.json)
@@ -220,6 +220,6 @@ Choose workflow based on context:
 ---
 r5 - Updated to use code-link type and know graph cross connect/coverage commands
 r4 - Added cross-graph connection workflow (spec ↔ code bidirectional linking)
-r3 - Updated to use `know coverage` command instead of python script
+r3 - Updated to use `know graph coverage` command instead of python script
 r2 - Updated terminology to "coverage", added removal step, clarified leaf components
 r1 - Initial version with coverage-driven connection workflow

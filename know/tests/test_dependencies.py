@@ -12,41 +12,53 @@ from src import GraphManager, DependencyManager
 
 @pytest.fixture
 def sample_graph():
-    """Create a sample graph for testing."""
+    """Create a sample graph for testing.
+
+    Uses singular entity types and dependency edges that are valid under the
+    current dependency rules:
+        user -> objective -> feature -> action -> component
+        feature -> acceptance-criterion (reference)
+    """
     return {
         "meta": {
             "project": {"name": "Test Project"}
         },
         "entities": {
-            "users": {
+            "user": {
                 "owner": {"name": "Owner", "description": "System owner"}
             },
-            "objectives": {
+            "objective": {
                 "manage-fleet": {"name": "Manage Fleet", "description": "Manage vehicle fleet"}
             },
-            "features": {
+            "feature": {
                 "vehicle-tracking": {"name": "Vehicle Tracking", "description": "Track vehicles"}
             },
-            "components": {
+            "action": {
+                "show-map": {"name": "Show Map", "description": "Render the map"}
+            },
+            "component": {
                 "map-view": {"name": "Map View", "description": "Map display"}
             }
         },
         "references": {
-            "acceptance_criteria": {
+            "acceptance-criterion": {
                 "track-accuracy": {"description": "Location accuracy within 10m"}
             }
         },
         "graph": {
-            "users:owner": {
-                "depends_on": ["objectives:manage-fleet"]
+            "user:owner": {
+                "depends_on": ["objective:manage-fleet"]
             },
-            "objectives:manage-fleet": {
-                "depends_on": ["features:vehicle-tracking"]
+            "objective:manage-fleet": {
+                "depends_on": ["feature:vehicle-tracking"]
             },
-            "features:vehicle-tracking": {
-                "depends_on": ["components:map-view", "acceptance_criteria:track-accuracy"]
+            "feature:vehicle-tracking": {
+                "depends_on": ["action:show-map", "acceptance-criterion:track-accuracy"]
             },
-            "components:map-view": {
+            "action:show-map": {
+                "depends_on": ["component:map-view"]
+            },
+            "component:map-view": {
                 "depends_on": []
             }
         }
@@ -72,9 +84,9 @@ def test_get_dependencies(temp_graph_file):
     deps = DependencyManager(graph)
 
     # Test direct dependencies
-    result = deps.get_dependencies("features:vehicle-tracking")
-    assert "components:map-view" in result
-    assert "acceptance_criteria:track-accuracy" in result
+    result = deps.get_dependencies("feature:vehicle-tracking")
+    assert "action:show-map" in result
+    assert "acceptance-criterion:track-accuracy" in result
     assert len(result) == 2
 
 
@@ -84,8 +96,8 @@ def test_get_dependents(temp_graph_file):
     deps = DependencyManager(graph)
 
     # Test what depends on a feature
-    result = deps.get_dependents("features:vehicle-tracking")
-    assert "objectives:manage-fleet" in result
+    result = deps.get_dependents("feature:vehicle-tracking")
+    assert "objective:manage-fleet" in result
 
 
 def test_dependency_validation(temp_graph_file):
@@ -93,13 +105,13 @@ def test_dependency_validation(temp_graph_file):
     graph = GraphManager(temp_graph_file)
     deps = DependencyManager(graph)
 
-    # Valid dependency
-    assert deps.is_valid_dependency("features", "components")
-    assert deps.is_valid_dependency("features", "actions")
+    # Valid dependencies (singular entity types)
+    assert deps.is_valid_dependency("feature", "action")
+    assert deps.is_valid_dependency("action", "component")
 
-    # Invalid dependency
-    assert not deps.is_valid_dependency("components", "features")
-    assert not deps.is_valid_dependency("users", "components")
+    # Invalid dependencies
+    assert not deps.is_valid_dependency("component", "feature")
+    assert not deps.is_valid_dependency("user", "component")
 
 
 def test_cycle_detection(temp_graph_file):
@@ -113,7 +125,7 @@ def test_cycle_detection(temp_graph_file):
 
     # Add a cycle
     data = graph.load()
-    data['graph']['components:map-view']['depends_on'] = ['features:vehicle-tracking']
+    data['graph']['component:map-view']['depends_on'] = ['feature:vehicle-tracking']
     graph.save(data)
 
     # Should detect cycle
@@ -128,13 +140,17 @@ def test_topological_sort(temp_graph_file):
 
     order = deps.topological_sort()
 
-    # Map view should come before vehicle tracking
-    map_idx = order.index('components:map-view')
-    tracking_idx = order.index('features:vehicle-tracking')
-    assert map_idx < tracking_idx
+    # Map view should come before the action that uses it
+    map_idx = order.index('component:map-view')
+    action_idx = order.index('action:show-map')
+    assert map_idx < action_idx
+
+    # Action should come before the feature
+    tracking_idx = order.index('feature:vehicle-tracking')
+    assert action_idx < tracking_idx
 
     # Vehicle tracking should come before manage fleet
-    fleet_idx = order.index('objectives:manage-fleet')
+    fleet_idx = order.index('objective:manage-fleet')
     assert tracking_idx < fleet_idx
 
 
@@ -145,8 +161,8 @@ def test_add_dependency(temp_graph_file):
 
     # Add valid dependency
     success, error = deps.add_dependency(
-        "features:vehicle-tracking",
-        "components:map-view",
+        "feature:vehicle-tracking",
+        "action:show-map",
         validate=True
     )
     assert success
@@ -154,8 +170,8 @@ def test_add_dependency(temp_graph_file):
 
     # Try invalid dependency
     success, error = deps.add_dependency(
-        "components:map-view",
-        "features:vehicle-tracking",
+        "component:map-view",
+        "feature:vehicle-tracking",
         validate=True
     )
     assert not success
@@ -169,14 +185,14 @@ def test_remove_dependency(temp_graph_file):
 
     # Remove existing dependency
     result = deps.remove_dependency(
-        "features:vehicle-tracking",
-        "components:map-view"
+        "feature:vehicle-tracking",
+        "action:show-map"
     )
     assert result
 
     # Verify it's gone
-    dependencies = deps.get_dependencies("features:vehicle-tracking")
-    assert "components:map-view" not in dependencies
+    dependencies = deps.get_dependencies("feature:vehicle-tracking")
+    assert "action:show-map" not in dependencies
 
 
 def test_suggest_connections(temp_graph_file):
@@ -185,12 +201,12 @@ def test_suggest_connections(temp_graph_file):
     deps = DependencyManager(graph)
 
     # Get suggestions for a feature
-    suggestions = deps.suggest_connections("features:vehicle-tracking")
+    suggestions = deps.suggest_connections("feature:vehicle-tracking")
 
     # Should suggest valid dependency types
     assert isinstance(suggestions, dict)
-    # Features can depend on actions and components
-    assert "actions" in suggestions or "components" in suggestions
+    # Features can depend on actions and workflows
+    assert "action" in suggestions or "workflow" in suggestions
 
 
 def test_allowed_targets(temp_graph_file):
@@ -199,12 +215,12 @@ def test_allowed_targets(temp_graph_file):
     deps = DependencyManager(graph)
 
     # Features can depend on actions
-    allowed = deps.get_allowed_targets("features")
-    assert "actions" in allowed
+    allowed = deps.get_allowed_targets("feature")
+    assert "action" in allowed
 
     # Users can depend on objectives
-    allowed = deps.get_allowed_targets("users")
-    assert "objectives" in allowed or "requirements" in allowed
+    allowed = deps.get_allowed_targets("user")
+    assert "objective" in allowed
 
 
 if __name__ == '__main__':

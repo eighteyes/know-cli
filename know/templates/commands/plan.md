@@ -63,7 +63,7 @@ know -g .ai/know/spec-graph.json link action:upload-file component:file-processo
 
 **Validation** - Always validate after modifications:
 ```bash
-know -g .ai/know/spec-graph.json validate
+know -g .ai/know/spec-graph.json check validate
 ```
 
 **Exploration Strategy**
@@ -298,7 +298,7 @@ For each assumption: confidence ≥95% → state and proceed. <95% → ask user.
   /know:add user-auth
 
   # Validate
-  know -g .ai/know/spec-graph.json validate
+  know -g .ai/know/spec-graph.json check validate
   ```
 
 ---
@@ -365,7 +365,7 @@ For each assumption: confidence ≥95% → state and proceed. <95% → ask user.
   know -g .ai/know/spec-graph.json link component:auth-handler operation:validate-token
 
   # Validate
-  know -g .ai/know/spec-graph.json validate
+  know -g .ai/know/spec-graph.json check validate
   ```
 
 - Spec-graph references:
@@ -406,7 +406,7 @@ For each assumption: confidence ≥95% → state and proceed. <95% → ask user.
   know -g .ai/know/spec-graph.json link interface:rest-api action:export-report
 
   # Validate
-  know -g .ai/know/spec-graph.json validate
+  know -g .ai/know/spec-graph.json check validate
   ```
 
 ---
@@ -442,7 +442,7 @@ For each assumption: confidence ≥95% → state and proceed. <95% → ask user.
   know -g .ai/know/spec-graph.json link interface:settings action:update-profile
 
   # Validate
-  know -g .ai/know/spec-graph.json validate
+  know -g .ai/know/spec-graph.json check validate
   ```
 
 ---
@@ -576,7 +576,7 @@ For each assumption: confidence ≥95% → state and proceed. <95% → ask user.
       - For features: `/know:add <feature-name>` (full workflow; qa.md already answered)
       - For other entities: `know -g .ai/know/spec-graph.json add <type> <key> '{...}'`
       - For dependencies: `know -g .ai/know/spec-graph.json link <from> <to>`
-   g. Validate graph: `know -g .ai/know/spec-graph.json validate`
+   g. Validate graph: `know -g .ai/know/spec-graph.json check validate`
 6. **Final delivery mode** - validate and generate project.md
 
 ## Key Principles

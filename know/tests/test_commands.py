@@ -14,10 +14,14 @@ from src.graph import GraphManager
 def test_graph_path(tmp_path):
     """Create a test graph file"""
     graph_file = tmp_path / "test-graph.json"
+    # Rule-valid graph (singular entity types, hyphenated reference type):
+    #   user -> objective -> feature -> action -> component
+    #   feature -> acceptance-criterion (reference)
     test_data = {
         "meta": {
-            "name": "Test Project",
-            "description": "A test project"
+            "project": {"name": "Test Project"},
+            "description": "A test project",
+            "horizons": {}
         },
         "entities": {
             "user": {
@@ -26,16 +30,22 @@ def test_graph_path(tmp_path):
                     "description": "System owner"
                 }
             },
-            "interface": {
-                "dashboard": {
-                    "name": "Dashboard",
-                    "description": "Main dashboard interface"
+            "objective": {
+                "reporting": {
+                    "name": "Reporting",
+                    "description": "Reporting objective"
                 }
             },
             "feature": {
                 "analytics": {
                     "name": "Analytics Feature",
                     "description": "Analytics and reporting"
+                }
+            },
+            "action": {
+                "view-chart": {
+                    "name": "View Chart",
+                    "description": "View a data chart"
                 }
             },
             "component": {
@@ -46,22 +56,24 @@ def test_graph_path(tmp_path):
             }
         },
         "references": {
-            "acceptance_criteria": {
+            "acceptance-criterion": {
                 "analytics": {
                     "name": "Analytics Criteria",
-                    "description": "Acceptance criteria for analytics",
-                    "functional": ["accurate_data", "fast_loading"]
+                    "description": "Acceptance criteria for analytics"
                 }
             }
         },
         "graph": {
-            "feature:analytics": {
-                "depends_on": ["acceptance_criteria:analytics"]
+            "user:owner": {
+                "depends_on": ["objective:reporting"]
             },
-            "component:chart": {
+            "objective:reporting": {
                 "depends_on": ["feature:analytics"]
             },
-            "interface:dashboard": {
+            "feature:analytics": {
+                "depends_on": ["action:view-chart", "acceptance-criterion:analytics"]
+            },
+            "action:view-chart": {
                 "depends_on": ["component:chart"]
             }
         }
@@ -100,18 +112,19 @@ class TestListCommand:
 
 
 class TestListTypeCommand:
-    """Test the list-type command"""
+    """Test the 'list --type' command (formerly 'list-type')"""
 
     def test_list_by_type(self, runner, test_graph_path):
         """Test listing entities by type"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'list-type', 'interface'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'list', '--type', 'feature'])
         assert result.exit_code == 0
-        assert 'dashboard' in result.output or 'Dashboard' in result.output
+        assert 'analytics' in result.output or 'Analytics' in result.output
 
     def test_list_invalid_type(self, runner, test_graph_path):
         """Test listing with non-existent type"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'list-type', 'nonexistent'])
-        assert result.exit_code == 0
+        result = runner.invoke(cli, ['-g', test_graph_path, 'list', '--type', 'nonexistent'])
+        # Unknown type exits with error code 1
+        assert result.exit_code == 1
 
 
 class TestGetCommand:
@@ -135,7 +148,7 @@ class TestStatsCommand:
 
     def test_stats_shows_counts(self, runner, test_graph_path):
         """Test that stats shows entity and reference counts"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'stats'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'stats'])
         assert result.exit_code == 0
         assert 'Entities' in result.output or 'Total' in result.output
 
@@ -145,40 +158,42 @@ class TestStatsCommand:
         with open(empty_graph, 'w') as f:
             json.dump({"entities": {}, "references": {}, "graph": {}}, f)
 
-        result = runner.invoke(cli, ['-g', str(empty_graph), 'stats'])
+        result = runner.invoke(cli, ['-g', str(empty_graph), 'check', 'stats'])
         assert result.exit_code == 0
 
 
 class TestDepsCommand:
-    """Test the deps command"""
+    """Test the 'graph uses' command (formerly 'deps')"""
 
     def test_deps_with_dependencies(self, runner, test_graph_path):
         """Test getting dependencies for entity that has them"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'deps', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'uses', 'feature:analytics'])
         assert result.exit_code == 0
-        # Should show acceptance_criteria:analytics
+        assert 'action:view-chart' in result.output
 
     def test_deps_no_dependencies(self, runner, test_graph_path):
         """Test entity with no dependencies"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'deps', 'user:owner'])
+        # component:chart is a leaf (depends on nothing)
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'uses', 'component:chart'])
         assert result.exit_code == 0
-        assert 'No dependencies' in result.output
+        assert 'nothing' in result.output.lower() or 'no depend' in result.output.lower()
 
 
 class TestDependentsCommand:
-    """Test the dependents command"""
+    """Test the 'graph used-by' command (formerly 'dependents')"""
 
     def test_dependents_with_dependents(self, runner, test_graph_path):
         """Test getting dependents for entity that has them"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'dependents', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'used-by', 'feature:analytics'])
         assert result.exit_code == 0
-        # Should show component:chart
+        assert 'objective:reporting' in result.output
 
     def test_dependents_none(self, runner, test_graph_path):
         """Test entity with no dependents"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'dependents', 'acceptance_criteria:analytics'])
+        # user:owner is the top of the chain — nothing depends on it
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'used-by', 'user:owner'])
         assert result.exit_code == 0
-        # acceptance_criteria is a reference, so won't be in graph - this is expected
+        # user:owner has no dependents in this graph
 
 
 class TestCyclesCommand:
@@ -186,7 +201,7 @@ class TestCyclesCommand:
 
     def test_cycles_no_cycles(self, runner, test_graph_path):
         """Test graph with no cycles"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'cycles'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'cycles'])
         assert result.exit_code == 0
         assert 'No circular dependencies' in result.output or '✓' in result.output
 
@@ -207,7 +222,7 @@ class TestCyclesCommand:
         with open(cyclic_graph, 'w') as f:
             json.dump(data, f)
 
-        result = runner.invoke(cli, ['-g', str(cyclic_graph), 'cycles'])
+        result = runner.invoke(cli, ['-g', str(cyclic_graph), 'check', 'cycles'])
         assert result.exit_code == 1  # Should exit with error
         assert 'Circular' in result.output or 'cycle' in result.output.lower()
 
@@ -217,7 +232,7 @@ class TestBuildOrderCommand:
 
     def test_build_order_sorted(self, runner, test_graph_path):
         """Test that build order is topologically sorted"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'build-order'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'build-order'])
         # Build order may fail if entities aren't in the graph
         # Just check that it produces some output
         assert 'Build Order' in result.output or len(result.output) > 0
@@ -228,7 +243,7 @@ class TestValidateCommand:
 
     def test_validate_valid_graph(self, runner, test_graph_path):
         """Test validating a valid graph"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'validate'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'validate'])
         # Validation may find warnings even in a "valid" graph
         # Check that validation ran
         assert len(result.output) > 0
@@ -255,7 +270,7 @@ class TestValidateCommand:
         with open(invalid_graph, 'w') as f:
             json.dump(data, f)
 
-        result = runner.invoke(cli, ['-g', str(invalid_graph), 'validate'])
+        result = runner.invoke(cli, ['-g', str(invalid_graph), 'check', 'validate'])
         # Should exit with error for invalid graph
         assert result.exit_code == 1
         # Should show warnings or errors
@@ -267,7 +282,7 @@ class TestHealthCommand:
 
     def test_health_check(self, runner, test_graph_path):
         """Test comprehensive health check"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'health'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'health'])
         assert result.exit_code == 0
         # Should show health status
 
@@ -277,13 +292,13 @@ class TestCompletenessCommand:
 
     def test_completeness_complete_entity(self, runner, test_graph_path):
         """Test completeness for a complete entity"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'completeness', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'completeness', 'feature:analytics'])
         assert result.exit_code == 0
         assert 'Score' in result.output or '%' in result.output
 
     def test_completeness_nonexistent_entity(self, runner, test_graph_path):
         """Test completeness for non-existent entity"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'completeness', 'feature:nonexistent'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'check', 'completeness', 'feature:nonexistent'])
         # Should handle gracefully
 
 
@@ -292,7 +307,7 @@ class TestSuggestCommand:
 
     def test_suggest_connections(self, runner, test_graph_path):
         """Test suggesting valid connections"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'suggest', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'graph', 'connect', 'feature:analytics'])
         assert result.exit_code == 0
         # Should suggest valid connections based on rules
 
@@ -302,7 +317,7 @@ class TestSpecCommand:
 
     def test_spec_generation(self, runner, test_graph_path):
         """Test generating specification for entity"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'spec', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'gen', 'spec', 'feature:analytics'])
         assert result.exit_code == 0
         assert 'Analytics' in result.output or 'analytics' in result.output
 
@@ -312,7 +327,7 @@ class TestFeatureSpecCommand:
 
     def test_feature_spec_generation(self, runner, test_graph_path):
         """Test generating detailed feature specification"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'feature-spec', 'feature:analytics'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'gen', 'feature-spec', 'feature:analytics'])
         assert result.exit_code == 0
         assert 'Feature' in result.output or 'Analytics' in result.output
 
@@ -322,7 +337,7 @@ class TestSitemapCommand:
 
     def test_sitemap_generation(self, runner, test_graph_path):
         """Test generating sitemap"""
-        result = runner.invoke(cli, ['-g', test_graph_path, 'sitemap'])
+        result = runner.invoke(cli, ['-g', test_graph_path, 'gen', 'sitemap'])
         assert result.exit_code == 0
         assert 'Sitemap' in result.output or 'interface' in result.output
 

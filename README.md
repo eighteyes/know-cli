@@ -62,7 +62,7 @@ function -> [function, module, class]
 
 Graphs cross-link via `implementation` (spec->code) and `graph-link` (code->spec) references.
 
-## LLM Workflow
+## Slash Commands (Claude Code)
 
 The primary interface is through slash commands in Claude Code:
 
@@ -184,8 +184,8 @@ Change the rules to reshape the graph model for your domain.
 ```
 bin/know.js          # Node wrapper for npm distribution
 know/know            # Bash entrypoint (venv + Python)
-know/know.py         # Click CLI (~6400 lines)
-know/src/            # Python modules (25 files)
+know/know.py         # Click CLI (~7,000 lines)
+know/src/            # Python modules (25 modules + visualizers)
   graph.py           #   Graph I/O and algorithms
   entities.py        #   Entity CRUD
   dependencies.py    #   Dependency rules and validation

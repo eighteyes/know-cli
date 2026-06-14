@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Post-install script for @lb-project/know
+ * Post-install script for know-cli
  * Installs Python dependencies required for the know tool
  */
 
@@ -9,7 +9,7 @@ const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
-console.log('📦 Installing Python dependencies for @lb-project/know...');
+console.log('📦 Installing Python dependencies for know-cli...');
 
 // Find requirements.txt
 const packageRoot = path.resolve(__dirname, '..');

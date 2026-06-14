@@ -10,22 +10,25 @@ from pathlib import Path
 from src import GraphManager, GraphValidator
 
 
-@pytest.fixture
-def valid_graph():
-    """Create a valid graph for testing."""
+def _valid_graph():
+    """Build a valid graph dict (plain helper, not a fixture).
+
+    Uses singular entity types and a dict-shaped horizons map to satisfy the
+    current dependency rules and meta schema.
+    """
     return {
         "meta": {
             "project": {"name": "Test Project"},
-            "horizons": []
+            "horizons": {}
         },
         "entities": {
-            "users": {
+            "user": {
                 "owner": {
                     "name": "Owner",
                     "description": "System owner"
                 }
             },
-            "features": {
+            "feature": {
                 "tracking": {
                     "name": "Tracking",
                     "description": "Track items"
@@ -33,26 +36,25 @@ def valid_graph():
             }
         },
         "references": {
-            "acceptance_criteria": {
+            "acceptance-criterion": {
                 "accuracy": {
                     "description": "Must be accurate"
                 }
             }
         },
         "graph": {
-            "users:owner": {"depends_on": []},
-            "features:tracking": {"depends_on": []}
+            "user:owner": {"depends_on": []},
+            "feature:tracking": {"depends_on": []}
         }
     }
 
 
-@pytest.fixture
-def invalid_graph():
-    """Create an invalid graph for testing."""
+def _invalid_graph():
+    """Build an invalid graph dict (plain helper, not a fixture)."""
     return {
         "meta": {},
         "entities": {
-            "features": {
+            "feature": {
                 "bad_name": {  # underscore instead of dash
                     "name": "Bad Feature"
                     # missing description
@@ -61,16 +63,28 @@ def invalid_graph():
         },
         "references": {},
         "graph": {
-            "features:bad_name": {"depends_on": []},
+            "feature:bad_name": {"depends_on": []},
             "orphaned:node": {"depends_on": []}  # orphaned node
         }
     }
 
 
+@pytest.fixture
+def valid_graph():
+    """Fixture wrapper around the valid-graph builder."""
+    return _valid_graph()
+
+
+@pytest.fixture
+def invalid_graph():
+    """Fixture wrapper around the invalid-graph builder."""
+    return _invalid_graph()
+
+
 def test_valid_graph_validation():
     """Test validation of a valid graph."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        json.dump(valid_graph(), f)
+        json.dump(_valid_graph(), f)
         temp_path = f.name
 
     try:
@@ -89,7 +103,7 @@ def test_valid_graph_validation():
 def test_invalid_graph_validation():
     """Test validation of an invalid graph."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        json.dump(invalid_graph(), f)
+        json.dump(_invalid_graph(), f)
         temp_path = f.name
 
     try:
@@ -108,8 +122,8 @@ def test_invalid_graph_validation():
 def test_missing_descriptions():
     """Test detection of missing descriptions."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        graph_data = valid_graph()
-        del graph_data['entities']['users']['owner']['description']
+        graph_data = _valid_graph()
+        del graph_data['entities']['user']['owner']['description']
         json.dump(graph_data, f)
         temp_path = f.name
 
@@ -129,7 +143,7 @@ def test_missing_descriptions():
 def test_naming_conventions():
     """Test naming convention validation."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        json.dump(invalid_graph(), f)
+        json.dump(_invalid_graph(), f)
         temp_path = f.name
 
     try:
@@ -148,14 +162,14 @@ def test_naming_conventions():
 def test_completeness_score():
     """Test completeness scoring."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        json.dump(valid_graph(), f)
+        json.dump(_valid_graph(), f)
         temp_path = f.name
 
     try:
         graph = GraphManager(temp_path)
         validator = GraphValidator(graph)
 
-        score = validator.get_completeness_score("users:owner")
+        score = validator.get_completeness_score("user:owner")
 
         assert 'total' in score
         assert 'completed' in score
@@ -169,7 +183,7 @@ def test_completeness_score():
 def test_orphaned_nodes():
     """Test detection of orphaned nodes."""
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-        json.dump(invalid_graph(), f)
+        json.dump(_invalid_graph(), f)
         temp_path = f.name
 
     try:

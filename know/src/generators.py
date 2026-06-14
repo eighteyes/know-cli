@@ -435,9 +435,7 @@ class SpecGenerator:
 
                     lines.append(f"### {model_name}")
                     lines.append("")
-                    lines.append("```typescript")
-                    lines.append(self._render_data_model_typescript(model_data, model_name))
-                    lines.append("```")
+                    lines.append(self._render_data_model(model_data, model_name))
                     lines.append("")
 
         # 7. Business Logic (existing, enhanced)
@@ -1081,6 +1079,37 @@ TODO: Add specific implementation guidance with library choices and constraints.
         data = self.graph.get_graph()
         feature_specs = data.get('meta', {}).get('feature_specs', {})
         return feature_specs.get(feature_name, {})
+
+    def _render_data_model(self, model_data, model_name: str) -> str:
+        """Render a data-model reference as markdown.
+
+        Emits a fenced TypeScript interface only when the reference actually
+        declares a typescript schema; otherwise renders prose (description +
+        fields). Never leaks a raw Python dict repr into the generated spec.
+        """
+        if not isinstance(model_data, dict):
+            return str(model_data)
+
+        language = model_data.get('language', '')
+        schema = model_data.get('schema', {})
+
+        if language == 'typescript' and schema:
+            ts = self._render_data_model_typescript(model_data, model_name)
+            return f"```typescript\n{ts}\n```"
+
+        out = []
+        desc = model_data.get('description')
+        if desc:
+            out.append(str(desc))
+        if isinstance(schema, dict) and schema:
+            out.append("")
+            for field_name, field_type in schema.items():
+                out.append(f"- **{field_name}**: {field_type}")
+        if not out:
+            for k, v in model_data.items():
+                if isinstance(v, (str, int, float, bool)):
+                    out.append(f"- **{k}**: {v}")
+        return "\n".join(out) if out else "_(no schema details)_"
 
     def _render_data_model_typescript(self, model_data: dict, model_name: str) -> str:
         """

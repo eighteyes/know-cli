@@ -294,7 +294,7 @@ Send SINGLE message with:
 
    d. **Link code entities to components** (if component exists):
    ```bash
-   know -g .ai/know/code-graph.json graph link module:<name> component:<component-name>
+   know -g .ai/know/code-graph.json link module:<name> component:<component-name>
    ```
 
    e. **Check cross-graph coverage after linking**:
