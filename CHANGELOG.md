@@ -5,6 +5,30 @@ All notable changes to the Know Tool will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-06-18
+
+### Changed
+
+#### Phases → Horizons (breaking rename)
+- Renamed the `phases` concept to `horizons` across the entire stack: CLI command group (`know phases` → `know horizons`), graph metadata (`meta.phases` → `meta.horizons`), REST API (`/api/phase` → `/api/horizon`, `changePhase` → `changeHorizon`), dashboard kanban UI, and all generators/validators/visualizers
+- Graphs auto-migrate `meta.phases` → `meta.horizons` on load — existing graphs upgrade transparently
+
+### Added
+
+- `know serve` — interactive spec-graph dashboard served locally
+- Feature version targets — `know feature version <entity> <semver>`, `know horizons add --version`, and a `know feature log <version>` featurelog generator that groups shipped features by objective
+- `$ARGUMENTS` support in all 14 `know` slash commands
+- `/know:change` now logs architectural decisions to `decisions.md` when alternatives are considered
+- `/know:plan` MCQ format — Q&A presented as options with tradeoffs and a recommendation per question
+- GitHub Pages landing page; `AGENTS.md` rewritten as an agent evaluation briefing
+
+### Fixed
+
+- Closed audit findings across CLI, graph, tests, and onboarding
+- Closed 9 user-monkey gaps surfaced by a naive-user audit
+- Graph cache lookup used `cache.graph_path` instead of `cache.path`; dropped an unused variable
+- Removed the Node.js version requirement from the README
+
 ## [0.2.0] - 2026-03-05
 
 ### Added
