@@ -19,8 +19,8 @@ from .cache import GraphCache
 class GraphManager:
     """Manages graph operations with efficient caching and algorithms"""
 
-    def __init__(self, graph_path: str = ".ai/know/spec-graph.json"):
-        self.cache = GraphCache(graph_path)
+    def __init__(self, graph_path: str = ".ai/know/spec-graph.json", require_exists: bool = False):
+        self.cache = GraphCache(graph_path, require_exists=require_exists)
         self._nx_graph: Optional[nx.DiGraph] = None
         self._counterpart_graph: Optional['GraphManager'] = None
 

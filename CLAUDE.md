@@ -37,7 +37,7 @@ layer → [layer]                             namespace → [namespace, module, 
 ## Graph Structure (both graphs)
 
 ```
-meta        — project concerns, horizons, name, out of scope
+meta        — project risks, horizons, name, out of scope
 references  — terminal nodes, flexible schema
 entities    — fundamental nodes, fixed schema per graph type
 graph       — unidirectional, depends_on links (unordered) and depends_on_ordered (workflows only)

@@ -4,17 +4,26 @@ In-memory caching layer for graph operations
 
 import os
 import json
+import sys
 import threading
 from typing import Dict, Any, Optional
 from pathlib import Path
 from datetime import datetime
 
+_DEFAULT_GRAPH_PATH = ".ai/know/spec-graph.json"
+
+
+class GraphNotInitializedError(Exception):
+    """Raised when a command is used against the default graph path and no project is initialized."""
+    pass
+
 
 class GraphCache:
     """Thread-safe in-memory cache for graph data"""
 
-    def __init__(self, graph_path: str = ".ai/know/spec-graph.json"):
+    def __init__(self, graph_path: str = _DEFAULT_GRAPH_PATH, require_exists: bool = False):
         self.graph_path = Path(graph_path)
+        self.require_exists = require_exists
         self._cache: Optional[Dict[str, Any]] = None
         self._last_mtime: Optional[float] = None
         self._lock = threading.RLock()
@@ -42,6 +51,9 @@ class GraphCache:
         """Write graph data atomically using fcntl.flock for process-safe locking."""
         import fcntl
         import tempfile
+
+        if self.require_exists and not self.graph_path.exists():
+            raise GraphNotInitializedError(self.graph_path)
 
         # Ensure parent directory exists (needed before opening lock file)
         self.graph_path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +101,8 @@ class GraphCache:
     def _load(self):
         """Load graph from file"""
         if not self.graph_path.exists():
+            if self.require_exists:
+                raise GraphNotInitializedError(self.graph_path)
             self._cache = self._get_default_graph()
         else:
             try:

@@ -211,6 +211,95 @@
         "component": "",
         "status": "complete"
       }
+    },
+    "graph-link": {
+      "src.workflow": {
+        "feature": "feature:workflow-branch-entity"
+      },
+      "src.server": {
+        "feature": "feature:spec-dashboard"
+      },
+      "src.migration": {
+        "feature": "feature:graph-migration-tooling"
+      },
+      "know": {
+        "feature": "feature:feature-version-targets"
+      },
+      "src.validation": {
+        "feature": "feature:layered-validation"
+      },
+      "src.__init__": {
+        "feature": "feature:python-cli-migration"
+      },
+      "src.requirements": {
+        "feature": "feature:requirements-system"
+      },
+      "src.graph": {
+        "feature": "feature:bidirectional-graph-linking"
+      },
+      "src.semantic_search": {
+        "feature": "feature:semantic-search"
+      },
+      "src.async_graph": {
+        "feature": "feature:batch-cli-operations"
+      },
+      "src.codemap_to_graph": {
+        "feature": "feature:codemap-to-codegraph"
+      },
+      "src.visualizers.base": {
+        "feature": "feature:graph-visualizers"
+      },
+      "src.deprecation": {
+        "feature": "feature:node-lifecycle"
+      },
+      "src.generators": {
+        "feature": "feature:spec-generation"
+      },
+      "src.feature_tracker": {
+        "feature": "feature:feature-lifecycle"
+      },
+      "src.op_manager": {
+        "feature": "feature:op-level-tracking"
+      },
+      "src.build_executor": {
+        "feature": "feature:build-orchestration"
+      },
+      "src.coverage": {
+        "feature": "feature:graph-coverage-analysis"
+      },
+      "src.entities": {
+        "feature": "feature:list-count"
+      },
+      "src.dependencies": {
+        "feature": "feature:graph-filter-prefix"
+      },
+      "validation-infrastructure--src.validation": {
+        "feature": "feature:validation-infrastructure"
+      },
+      "horizons-migration--src.migration": {
+        "feature": "feature:horizons-migration"
+      },
+      "confirmation-removal--know": {
+        "feature": "feature:confirmation-removal"
+      },
+      "bulk-get-by-type--src.entities": {
+        "feature": "feature:bulk-get-by-type"
+      },
+      "init-and-scaffolding--src.entities": {
+        "feature": "feature:init-and-scaffolding"
+      },
+      "args-injection--know": {
+        "feature": "feature:args-injection"
+      },
+      "mcq-planning--know": {
+        "feature": "feature:mcq-planning"
+      },
+      "decisions-logging--know": {
+        "feature": "feature:decisions-logging"
+      },
+      "code-graph-scoring--src.coverage": {
+        "feature": "feature:code-graph-scoring"
+      }
     }
   },
   "entities": {

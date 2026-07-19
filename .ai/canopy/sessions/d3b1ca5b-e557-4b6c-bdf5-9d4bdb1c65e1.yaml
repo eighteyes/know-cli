@@ -1,0 +1,9 @@
+version: 1
+id: d3b1ca5b-e557-4b6c-bdf5-9d4bdb1c65e1
+project: know-cli
+cwd: /Users/god/projects/know-cli
+status: active
+started_at: 2026-04-19T19:09:36Z
+last_activity: "2026-04-21T03:30:12Z"
+turn_count: 8
+label: 'Done (`eed6687`). Featurelog now eats its own dogfood — `fea'

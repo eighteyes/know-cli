@@ -55,7 +55,7 @@
 
 **Spec Graph**: [X entities] - Maps user intent to features
 **Code Graph**: [Y entities] - Maps implementation structure
-**Status**: ✓ Validated and linked
+**Status**: [run `know check validate`]
 
 ---
 

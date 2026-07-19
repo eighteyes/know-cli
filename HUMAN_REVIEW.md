@@ -13,6 +13,70 @@ alias k='venv/bin/python3.14 know.py'
 
 ---
 
+## `know task` command group — 2026-07-04
+
+Session: `205b3ca7-cc79-4faa-9680-4e426c36882c`
+Base commit: `f3cafee` (v0.3.0)
+Scope: New `task` command group — add, list, finish, assign, rm. Validation extended to accept `meta.tasks`. Template updated.
+
+### Pre-work
+
+```bash
+SCRATCH=$(mktemp -d) && cd "$SCRATCH" && know init .
+```
+
+### Checklist
+
+- [ ] `know task add "Rotate the API key"` prints key `rotate-the-api-key` and status `pending`
+- [ ] `know task add "Same desc" --key rotate-the-api-key` exits 1 with duplicate error
+- [ ] `know task add "Draft changelog" --key draft-changelog --status in-progress` succeeds
+- [ ] `know task list` shows tasks, no errors
+- [ ] `know task finish rotate-the-api-key` marks complete; `know task list` hides it; `know task list --all` shows it with ✅
+- [ ] `know check validate` passes after each mutation above
+- [ ] Add a feature + requirement + horizon, then `know task list` shows the requirement under its horizon section
+- [ ] `know task finish auth-login` (requirement key) delegates to req complete and exits 0
+- [ ] `know task finish nonexistent` exits 1 with "not found" message
+- [ ] `know task assign draft-changelog auth` (feature exists) creates `requirement:auth-draft-changelog` and removes task from `know task list`
+- [ ] `know task assign draft-changelog missing-feature` exits 1 with "Feature not found"
+- [ ] `know task rm <key> -y` removes task; `know task rm <key>` (interactive) prompts and aborts on `n`
+- [ ] `know check validate` passes on both test project and real graph
+
+---
+
+## Fresh-user legibility fixes — 2026-07-02
+
+Session: `7b6650e8-9b28-4eb6-8ef7-e2fb074bb333`
+Base commit: `f3cafee` (v0.3.0)
+Scope: 10 targeted legibility fixes — `--version`, help epilog, init next steps, empty list hint, add examples, add error+example, JSON get, did-you-mean, rule-violation warning, project.md status placeholder.
+
+### Pre-work
+
+```bash
+SCRATCH=$(mktemp -d) && cd "$SCRATCH" && know init .
+```
+
+### Checklist
+
+- [ ] `know --version` prints `know, version 0.3.0`
+- [ ] `know -h` shows Getting Started block with `know init .`, `know add feature`, `know check validate`
+- [ ] `know init .` next-steps list shows plain CLI commands first; slash commands last with "(inside Claude Code)" qualifier
+- [ ] `know list` on empty graph shows "No entities found" + Hint line
+- [ ] `know add -h` examples do not include broken multi-key inline-JSON form
+- [ ] `know add feature zzz` (no data) prints error + one-line example using actual type/key
+- [ ] `know add feature auth '{"name":"Auth","description":"User authentication"}'` then `know get feature:auth | tail -n +3 | python3 -m json.tool` exits 0
+- [ ] `know serach x` → "Did you mean 'search'?"
+- [ ] `know add action login '{"name":"L","description":"d"}' && know link action:login feature:auth` prints rule-violation warning AND still adds the link (`know graph used-by feature:auth` should show `action:login`)
+- [ ] [know/templates/project.md](file:///Users/god/projects/know-cli/know/templates/project.md) line 58: Status field shows `[run \`know check validate\`]` not `✓ Validated and linked`
+
+### Test suite
+
+```bash
+/Users/god/projects/know-cli/know/venv/bin/python3.14 -m pytest /Users/god/projects/know-cli/know/tests/ -q
+```
+Expected: 88 passed
+
+---
+
 ## Codebase audit + fixes — 2026-06-12
 
 Session: `abc5ce94-7581-461c-86d9-34713c693ee0`
@@ -116,6 +180,103 @@ diff -q templates/commands/plan.md ../.claude/commands/know/plan.md && echo "in 
 ```bash
 rg -n "graph up|graph down" ../CLAUDE.md
 ```
+
+---
+
+## Tier-2 fixes — 2026-07-04
+
+Session: `7b6650e8-9b28-4eb6-8ef7-e2fb074bb333`
+Base commit: uncommitted work on top of `f3cafee`
+Scope: 6 targeted changes — concerns→risks, dangling-edge validate, init guard, top-level delete, bare check→validate, bare-key resolver.
+
+### Pre-work
+
+```bash
+cd /Users/god/projects/know-cli/know
+alias k='venv/bin/python3.14 know.py'
+SCRATCH=$(mktemp -d)
+```
+
+### a. concerns → risks (meta key rename)
+
+- [ ] Fresh init then validate shows no errors about meta keys:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py init . && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py check validate 2>&1 | grep -E 'concerns|risks|Error|passed'
+```
+
+### b. Init guard on uninitialized dir
+
+- [ ] `know add feature` in an un-initialized dir fails with init-guard error, no `.ai/` created:
+```bash
+cd "$(mktemp -d)" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py add feature x '{"name":"X","description":"d"}' 2>&1; echo "exit=$?"; ls .ai 2>&1
+```
+
+- [ ] `know init .` still works:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py init . 2>&1 | tail -3
+```
+
+### c. Dangling-edge detection in validate
+
+- [ ] After `know link feature:auth action:ghost`, `know check validate` reports dangling edge Error with rule reference and fix line:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py add feature auth '{"name":"A","description":"d"}' >/dev/null && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py link feature:auth action:ghost && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py check validate 2>&1 | grep -A 3 'Dangling'
+```
+
+### d. Top-level `know delete`
+
+- [ ] `know delete feature:auth` works and prints confirmed deletion:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py delete feature:auth 2>&1
+```
+
+- [ ] `know -h` shows `delete` in Graph section:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py -h 2>&1 | grep -A 20 'Graph:'
+```
+
+### e. Bare `know check` runs validate
+
+- [ ] `know check` with no subcommand runs validate (not help):
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py check 2>&1 | grep -E 'passed|Error'
+```
+
+- [ ] `know check -h` still shows subcommand list:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py check -h 2>&1 | grep 'validate'
+```
+
+### f. Bare-key resolver
+
+- [ ] `know get auth` resolves to `feature:auth` (prints "→ resolved"):
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py add feature auth '{"name":"A","description":"d"}' >/dev/null && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py get auth 2>&1 | head -3
+```
+
+- [ ] `know get zzz` errors with format hint, exit 1:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py get zzz 2>&1; echo "exit=$?"
+```
+
+- [ ] Ambiguous bare key errors with candidates:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py add component auth '{"name":"Auth comp","description":"d"}' >/dev/null && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py get auth 2>&1; echo "exit=$?"
+```
+
+### g. Bare-key link
+
+- [ ] `know link auth login` with bare keys resolves both sides:
+```bash
+cd "$SCRATCH" && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py add action login '{"name":"Login","description":"d"}' >/dev/null && venv/bin/python3.14 /Users/god/projects/know-cli/know/know.py link auth login 2>&1
+```
+
+### Test suite
+
+```bash
+/Users/god/projects/know-cli/know/venv/bin/python3.14 -m pytest /Users/god/projects/know-cli/know/tests/ -q
+```
+Expected: 88 passed
 
 ---
 

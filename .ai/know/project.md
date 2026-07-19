@@ -1,219 +1,84 @@
-# Project Context
+# know-cli
+
+Opinionated graph knowledgebase for product-driven software development. Maps user intent (spec-graph) to implementation (code-graph) via cross-graph references; query and mutate via a single Python CLI.
 
 ## Purpose
-Know-CLI is an opinionated graph knowledgebase for product-driven software development, designed primarily for automated LLM access. It solves the brittleness of traditional spec.md files by using interconnected graphs that map user intent to implementation through a unidirectional dependency model.
 
-**Key Value**: Provides LLMs with structured project context without token-wasting repetitive analysis, enabling better planning and more intuitive understanding of how product features connect to code.
+LLM agents and developers need structured project context they can query without re-reading source on every turn. `know` stores intent and implementation as two interlinked DAGs and exposes them through a single binary.
 
-**Target Users**: AI assistants (`user:ai-assistant`), developers (`user:developer`), software architects (`user:software-architect`), product managers (`user:product-manager`), and tool integrators (`user:tool-integrator`).
-
-**Core Objectives**: Query graph (`objective:query-graph`), manage specs (`objective:manage-specs`), analyze gaps (`objective:analyze-gaps`), generate docs (`objective:generate-docs`), manage tasks (`objective:manage-tasks`), architect system (`objective:architect-system`), track features (`objective:track-features`), integrate tools (`objective:integrate-tools`).
+**User**: `user:developer`
+**Objectives**: `objective:enhance-graph-model`, `objective:improve-command-workflows`
 
 ## Tech Stack
-- **Language**: Python 3.8+
-- **CLI Framework**: Click 8.0+ (`external-dep:click`) - command-line interface
-- **Graph Engine**: NetworkX 3.0+ (`external-dep:networkx`) - graph algorithms, topological sorting
-- **Data Validation**: Pydantic 2.0+ (`external-dep:pydantic`) - schema validation
-- **CLI Rendering**: Rich 13.0+ (`external-dep:rich`) - beautiful terminal output
-- **Testing**: Pytest 7.0+ (`external-dep:pytest`) - unit and integration tests
-- **Async I/O**: aiofiles 0.8+ (`external-dep:aiofiles`) - async file operations
-- **Config**: python-dotenv 0.19+ (`external-dep:python-dotenv`) - environment management
 
-## Graph Architecture
+Single-file Python CLI (`know.py`) with `src/` modules.
 
-### Spec Graph (.ai/know/spec-graph.json)
-**Status**: ✓ Populated & Validated, **Coverage**: 100%
-**Entities**: 121 total (5 users, 8 objectives, 9 features, 28 actions, 20 components, 51 operations)
-**Dependencies**: 144 mapped relationships
+- Language: Python 3.10+
+- CLI framework: `external-dep:click`
+- Terminal UI: `external-dep:rich`
+- Graph algorithms: `external-dep:networkx`
+- Visualizers: `external-dep:graphviz`, `external-dep:pyvis`, `external-dep:iterfzf`
+- Config: `external-dep:yaml`
+- Tests: `external-dep:pytest`
 
-Maps user intent to product features through dependency chains:
+## Architecture
 
-**Users** (5):
-- `user:ai-assistant` - LLM-based coding assistant managing project specs
-- `user:developer` - Software developer using know to manage product specs
-- `user:software-architect` - System architect designing and planning architecture
-- `user:product-manager` - Product manager tracking features and roadmap
-- `user:tool-integrator` - Developer integrating know with other tools
+Two graphs, one CLI.
 
-**Objectives** (8):
-- `objective:query-graph` - Query product and code structure efficiently
-- `objective:manage-specs` - Create and update spec graphs
-- `objective:analyze-gaps` - Identify implementation gaps
-- `objective:generate-docs` - Generate spec documents from graph
-- `objective:manage-tasks` - Track and organize development tasks
-- `objective:architect-system` - Design and document system architecture
-- `objective:track-features` - Monitor feature development progress
-- `objective:integrate-tools` - Integrate with external tools and LLM workflows
+```
+spec-graph                                 code-graph
+project → user → objective → feature       module ↔ class ↔ function
+                          ↘ workflow → action → component → operation
+        ↑                                                 ↓
+        └─── implementation: ref      graph-link: ref ────┘
+```
 
-**Features** (9):
-- `feature:cli-operations` - Command-line graph management
-- `feature:graph-validation` - Validate graph structure and dependencies
-- `feature:gap-detection` - Detect missing implementations
-- `feature:spec-generation` - Generate markdown specs from graph
-- `feature:llm-workflows` - AI-assisted graph operations
-- `feature:schema-agnostic-know` - Custom LLM-defined schemas
-- `feature:graph-embeddings` - Semantic search using vector embeddings
-- `feature:beads-integration` - Integration with Beads task management
-- `feature:spec-generation-enrichment` - Rich spec generation with metadata
+Read rules: `.ai/know/config/dependency-rules.json`, `.ai/know/config/code-dependency-rules.json`.
 
-**Components** (20): Including `component:cli-commands`, `component:graph-operations`, `component:validation-engine`, `component:spec-templates`, `component:llm-integration`, `component:gap-analyzer`, `component:reference-analyzer`, `component:task-manager`, `component:task-sync`, `component:beads-bridge`, and more.
+**Module map** (`src/`):
+- Graph engine: `module:src.graph`, `module:src.async_graph`, `module:src.cache`, `module:src.entities`, `module:src.dependencies`
+- Validation: `module:src.validation`, `module:src.gap_analysis`, `module:src.coverage`
+- Lifecycle: `module:src.feature_tracker`, `module:src.requirements`, `module:src.op_manager`, `module:src.deprecation`, `module:src.contract_manager`, `module:src.workflow`
+- Generation: `module:src.generators`, `module:src.codemap_to_graph`, `module:src.diff`
+- Search/cross: `module:src.semantic_search`, `module:src.impact_analyzer`, `module:src.reference_tools`, `module:src.migration`
+- Build/serve: `module:src.build_executor`, `module:src.server`, `module:src.llm`
+- Visualizers: `module:src.visualizers.{tree,dot,mermaid,d3,d3_tree,html,fzf,base,theme}`
 
-**Actions** (28): Including add-entity, query-dependencies, list-entities, manage-links, validate-structure, validate-dependencies, check-cycles, health-check, analyze-missing-connections, detect-orphaned-references, suggest-connections, generate-entity-spec, generate-feature-spec, execute-llm-chain, and more.
+## Horizons
 
-**Operations** (51): Low-level operations like add_entity_to_graph, get_entity_dependencies, create_dependency_link, validate_dag_structure, check_dependency_rules, detect_cycles, compute_health_score, find_missing_chains, compute_completeness, and more.
+`I Foundation` → `II Spec System` → `III v0.2.x Polish`. See `meta.horizons_metadata`.
 
-### Code Graph (.ai/know/code-graph.json)
-**Status**: ✓ Populated & Validated
-**Entities**: 31 total (26 modules, 5 packages)
-**Dependencies**: 58 mapped relationships
-**References**: 24 total (11 external-dep, 8+ product-component links)
+29 features tracked. Run `know horizons list` for current status.
 
-Maps actual codebase structure:
+## Conventions
 
-**Packages** (5):
-- `package:src` - Core library implementation with all graph operations
-- `package:tests` - Comprehensive test suite with pytest
-- `package:config` - Configuration files and dependency rules
-- `package:templates` - Specification templates for generation
-- `package:tasks` - Task management and Beads integration
-
-**Modules** (26): Including `module:know-cli`, `module:graph`, `module:cache`, `module:entities`, `module:dependencies`, `module:validation`, `module:generators`, `module:llm`, `module:gap-analysis`, `module:reference-tools`, `module:async-graph`, `module:diff`, `module:utils`, `module:task-manager`, `module:task-sync`, `module:beads-bridge`, `module:task-interfaces`, plus test modules.
-
-**Integration Points** - Product-component references link code modules to spec components:
-- `module:know-cli` → `component:cli-commands` (`feature:cli-operations`)
-- `module:graph` → `component:graph-operations` (`feature:cli-operations`)
-- `module:validation` → `component:validation-engine` (`feature:graph-validation`)
-- `module:generators` → `component:spec-templates` (`feature:spec-generation`)
-- `module:llm` → `component:llm-integration` (`feature:llm-workflows`)
-- `module:diff` → `component:gap-analyzer` (`feature:gap-detection`)
-- `module:task-manager` → `component:task-manager` (`feature:beads-integration`)
-- `module:task-sync` → `component:task-sync` (`feature:beads-integration`)
-- `module:beads-bridge` → `component:beads-bridge` (`feature:beads-integration`)
-
-## Project Conventions
-
-### Code Style
-- Python 3.8+ with type hints
-- Black code formatting (88 character line length)
-- MyPy type checking
-- Rich library for CLI output (tables, trees, colored output)
-- Click decorators for command definitions
-- Import order: standard library, third-party, local imports
-
-### Architecture Patterns
-**Core Pattern**: Manager-based architecture with separation of concerns
-- **GraphManager**: Core graph operations and NetworkX integration
-- **EntityManager**: Entity CRUD operations
-- **DependencyManager**: Dependency relationship management
-- **GraphValidator**: Rule-based validation against dependency-rules.json
-- **SpecGenerator**: Template-based document generation
-- **LLMManager**: LLM provider integration (Anthropic, OpenAI)
-- **GraphCache**: Thread-safe in-memory caching with atomic writes
-
-**Dependency Flow**:
-- CLI commands → Managers → GraphManager → GraphCache → JSON files
-- All graph operations flow through GraphManager for consistency
-- Validation and generation layers are independent
-
-**Module Dependencies**:
-- `module:graph` depends on: `module:entities`, `module:dependencies`, `module:cache`
-- `module:validation` depends on: `module:graph`, `module:entities`
-- `module:generators` depends on: `module:graph`, `module:entities`
-- `module:task-manager` depends on: `module:graph`
-- `module:task-sync` depends on: `module:task-manager`, `module:beads-bridge`
-
-### Testing Strategy
-- **Framework**: Pytest with pytest-asyncio for async tests, pytest-cov for coverage
-- **Test Structure**: tests/ package mirrors src/ structure
-- **Test Types**:
-  - Unit tests for individual modules
-  - Integration tests for command workflows
-  - Property-based testing with Hypothesis
-  - Bug fix regression tests (test_bug_fixes.py)
-  - Fuzzing tests for robustness
-
-### Git Workflow
-- **Branch Naming**: `feature/feature-name`, `fix/bug-description`
-- **Commit Style**: Conventional commits (feat, fix, docs, test, chore)
-- **Horizon Management**: Features tracked in `meta.horizons` (pending, I, II, III, in-progress, review-ready, done)
-- Main branch for stable releases
-- Feature branches for development
-
-## Domain Context
-**Domain**: Developer tooling / Graph-based knowledge management
-
-**Key Concepts**:
-1. **Dual Graph System**:
-   - Spec-graph maps user intent (WHAT users want)
-   - Code-graph maps implementation (HOW it's built)
-   - Product-component references link the two
-   - Auto-detection based on filename (spec-graph vs code-graph)
-
-2. **Dependency Rules**:
-   - `config/dependency-rules.json` defines valid spec-graph relationships
-   - `config/code-dependency-rules.json` defines valid code-graph relationships
-   - Unidirectional "depends_on" relationship model (DAG structure)
-   - Strict validation prevents cycles and invalid connections
-
-3. **Graph Operations**:
-   - Add/remove entities and dependencies
-   - Validate graph structure (DAG, dependency rules)
-   - Detect circular dependencies
-   - Generate topological build order
-   - Analyze implementation gaps (gap-missing, gap-summary, gap-analysis)
-   - Manage orphaned references (ref-orphans, ref-usage, ref-suggest, ref-clean)
-   - Coverage analysis (100% coverage achieved)
-
-4. **Workflow System**:
-   - `/know:add` creates feature directories with proposal/todo/plan/spec files
-   - `/know:list` shows all features grouped by phase with task counts
-   - `/know:done` archives completed features
-   - `/know:build` 5-phase workflow (Discover, Clarify, Architect, Implement, Wrapup)
-   - `/know:review` interactive QA walkthrough for acceptance testing
+- Conventional commits (`feat`, `fix`, `chore`, `docs`, `refactor`)
+- Feature commits should include `[feature:<key>]` in the message to flip the reviewed status in `horizons list`
+- Graph files (`*-graph.json`) are write-protected by `.claude/hooks/protect-graph-files.sh` — mutate via `know` CLI only
+- Slash commands live in `know/templates/commands/*.md` and are installed by `know init`
 
 ## Important Constraints
-- **Graph Structure**: Must be valid DAG (Directed Acyclic Graph) - no cycles allowed
-- **Single Graph File**: CLI operates on one graph at a time via `-g` flag
-- **Python Dependency**: Requires Python 3.8+ runtime
-- **File-based Storage**: Graphs stored as JSON files, no database backend
-- **Thread Safety**: GraphCache uses file locks for concurrent access
-- **Performance Target**: 10-20x faster than bash/jq implementation
-- **Scalability**: Optimized for graphs up to 1000+ entities
 
-## External Dependencies
-From code-graph `external-dep` references:
-- **click** (>=8.0): CLI framework for command-line interface
-- **pydantic** (>=2.0): Data validation and settings management
-- **networkx** (>=3.0): Graph algorithms and topological sorting
-- **rich** (>=13.0): Beautiful CLI output with tables and formatting
-- **pytest** (>=7.0): Testing framework for unit and integration tests
-- **pytest-asyncio** (>=0.21): Async test support
-- **pytest-cov** (>=4.0): Coverage reporting
-- **aiofiles** (>=0.8): Async file operations
-- **python-dotenv** (>=0.19): Environment variable management
-- **black** (>=23.0): Code formatting
-- **mypy** (>=1.0): Type checking
+- DAGs only — `know graph check cycles` enforces no circular deps
+- One graph file per CLI invocation (use `-g` to point at code-graph)
+- Reference dependencies live only in the `graph` section, never as nested entity attributes
+- Entities require at least one downstream dep (entity or reference) to validate
 
-## Querying the Graphs
+## Querying
 
-Query spec-graph:
-```bash
-know -g .ai/know/spec-graph.json list              # List all entities
-know -g .ai/know/spec-graph.json uses feature:X    # Show feature dependencies
-know -g .ai/know/spec-graph.json gap-summary       # Implementation status
-know -g .ai/know/spec-graph.json coverage          # Coverage analysis
-know -g .ai/know/spec-graph.json feature-spec X    # Rich feature spec
+```
+know horizons list                       # features by horizon with status
+know list -t feature                     # all features
+know graph uses feature:<key>            # what a feature depends on
+know graph used-by module:<key>          # which features touch a module
+know feature status <key>                # planned/implemented/reviewed flags
+know graph check structure               # fast schema validation
+know graph check full                    # full validation (rules + gaps)
+know -g .ai/know/code-graph.json graph check stats
 ```
 
-Query code-graph:
-```bash
-know -g .ai/know/code-graph.json list              # List all modules
-know -g .ai/know/code-graph.json trace module:X    # Trace across boundary
-know -g .ai/know/code-graph.json stats             # Graph statistics
-```
-
-For detailed graph operations and workflows, use the `/know-tool` skill or refer to `.claude/skills/know-tool/` documentation.
+For interactive exploration, run `know serve` (spec-dashboard) or use the `know-tool` skill.
 
 ---
 
-*Generated from spec-graph.json and code-graph.json via know CLI queries*
+*Derived from spec-graph.json and code-graph.json. Regenerate with `/know:prepare`.*

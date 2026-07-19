@@ -2,18 +2,100 @@
   "meta": {
     "version": "1.0.0",
     "project": {
-      "name": "My Project"
+      "name": "know-cli",
+      "description": "Opinionated graph knowledgebase for product-driven software development. Maps user intent (spec-graph) to implementation (code-graph) via cross-graph references; query and mutate via single Python CLI."
     },
     "horizons": {
       "I": {
+        "feature:validation-infrastructure": {
+          "status": "complete",
+          "version": "0.0.1"
+        },
+        "feature:python-cli-migration": {
+          "status": "complete",
+          "version": "0.0.2"
+        },
+        "feature:codemap-to-codegraph": {
+          "status": "complete",
+          "version": "0.0.3"
+        },
+        "feature:graph-visualizers": {
+          "status": "complete",
+          "version": "0.0.4"
+        }
+      },
+      "II": {
+        "feature:requirements-system": {
+          "status": "complete",
+          "version": "0.1.0"
+        },
+        "feature:bidirectional-graph-linking": {
+          "status": "complete",
+          "version": "0.1.1"
+        },
+        "feature:semantic-search": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:batch-cli-operations": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:node-lifecycle": {
+          "status": "complete",
+          "version": "0.1.0"
+        },
+        "feature:spec-generation": {
+          "status": "complete",
+          "version": "0.1.0"
+        },
+        "feature:feature-lifecycle": {
+          "status": "complete",
+          "version": "0.1.1"
+        },
+        "feature:op-level-tracking": {
+          "status": "complete",
+          "version": "0.1.1"
+        },
+        "feature:build-orchestration": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:layered-validation": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:graph-coverage-analysis": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:graph-migration-tooling": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:init-and-scaffolding": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:bulk-get-by-type": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:list-count": {
+          "status": "complete",
+          "version": "0.1.2"
+        },
+        "feature:graph-filter-prefix": {
+          "status": "complete",
+          "version": "0.1.2"
+        }
+      },
+      "III": {
         "feature:workflow-branch-entity": {
           "status": "review-ready"
         },
         "feature:code-graph-scoring": {
           "status": "build-ready"
-        },
-        "feature:spec-dashboard": {
-          "status": "in-progress"
         },
         "feature:horizons-migration": {
           "status": "complete",
@@ -38,9 +120,25 @@
         "feature:feature-version-targets": {
           "status": "complete",
           "version": "0.2.1"
+        },
+        "feature:spec-dashboard": {
+          "status": "in-progress"
         }
+      }
+    },
+    "horizons_metadata": {
+      "I": {
+        "name": "Foundation",
+        "description": "Validation infrastructure and Python CLI migration (Sep 2025)"
       },
-      "II": {}
+      "II": {
+        "name": "Spec System",
+        "description": "Requirements, bidirectional linking, semantic search, batch ops (late 2025)"
+      },
+      "III": {
+        "name": "v0.2.x Polish",
+        "description": "Dashboard, horizons rename, slash command improvements (early 2026)"
+      }
     }
   },
   "references": {
@@ -82,6 +180,65 @@
         "classes": [],
         "packages": [],
         "status": "complete"
+      },
+      "validation-infrastructure-code": {
+        "description": "Initial validation infra commit",
+        "commits": [
+          "97b20d9",
+          "7e7d7c4"
+        ],
+        "files": [
+          "know/src/validation.py",
+          "know/src/gap_analysis.py"
+        ]
+      },
+      "python-cli-migration-code": {
+        "description": "Python migration completed",
+        "commits": [
+          "9bf6335"
+        ],
+        "files": [
+          "know/know.py",
+          "know/src/"
+        ]
+      },
+      "requirements-system-code": {
+        "description": "Requirements replacing todo.md",
+        "commits": [
+          "877af25"
+        ],
+        "files": [
+          "know/src/requirements.py"
+        ]
+      },
+      "bidirectional-graph-linking-code": {
+        "description": "Spec\u2194code linking",
+        "commits": [
+          "a36a225",
+          "f4c27d5"
+        ],
+        "files": [
+          "know/know.py"
+        ]
+      },
+      "semantic-search-code": {
+        "description": "Semantic search + spec diff",
+        "commits": [
+          "d67667a"
+        ],
+        "files": [
+          "know/src/semantic_search.py",
+          "know/src/diff.py"
+        ]
+      },
+      "batch-cli-operations-code": {
+        "description": "Batch operations",
+        "commits": [
+          "eb7c519"
+        ],
+        "files": [
+          "know/know.py"
+        ]
       }
     },
     "configuration": {
@@ -93,6 +250,12 @@
       },
       "serve-config": {
         "description": "know serve command starts a local HTTP server. Serves static HTML/JS/CSS bundle at root. GET /api/graph returns spec-graph.json for initial load and refresh after mutations. POST endpoints proxy know CLI commands for CRUD operations (add, link, unlink, meta set, horizons). Graph path default: .ai/know/spec-graph.json, overridable with -g flag. Opens browser on start."
+      },
+      "init-targets": {
+        "description": "Targets: .ai/know/, .claude/commands/know/, .claude/agents/, CLAUDE.md (block injection)"
+      },
+      "cli-runtime": {
+        "description": "Python 3.10+, click, rich, single-file entrypoint know.py + src/ modules"
       }
     },
     "data-model": {
@@ -101,6 +264,33 @@
       },
       "parsed-graph": {
         "description": "Typed entity map keyed by full ID (e.g. feature:foo). Forward dependency index (depends_on, depends_on_ordered). Reverse dependency index (used_by). Extracted meta.horizons with feature-to-horizon mapping. Issue list from validation. Source: spec-graph.json."
+      },
+      "decision-entry": {
+        "description": "Markdown ADR: title, status, context, decision, consequences, alternatives"
+      },
+      "coverage-report": {
+        "description": "Per-feature: reachable from root, missing intermediate entities, completeness score"
+      },
+      "codemap-schema": {
+        "description": "JSON: modules[].classes[].functions[] with imports, exports, line ranges, optional heat scores"
+      },
+      "cross-link-ref": {
+        "description": "implementation: stores graph-link IDs; graph-link: stores feature ID + optional component"
+      },
+      "feature-state": {
+        "description": "States: planned, build-ready, in-progress, review-ready, changes-planned, complete; each requires named artifacts"
+      },
+      "op-state": {
+        "description": "Op: number, title, status (pending/in-progress/complete), commit list"
+      },
+      "requirement-record": {
+        "description": "requirement: key, feature, status, acceptance, blocked-reason"
+      },
+      "workflow-record": {
+        "description": "workflow: key, name, depends_on_ordered (array order significant)"
+      },
+      "feature-spec-doc": {
+        "description": "Sections: overview, users, objectives, requirements, acceptance, components, data, interfaces, api, business logic, test plan"
       }
     },
     "constraint": {
@@ -128,6 +318,81 @@
       },
       "dashboard-kanban-horizons": {
         "description": "All features appear in correct horizon column based on meta.horizons. Empty horizons render as empty columns. Features with no horizon assignment appear in a fallback column or are flagged."
+      },
+      "args-injection-acceptance": {
+        "description": "All 14 know slash command templates expand  placeholder when invoked with arguments"
+      },
+      "mcq-planning-acceptance": {
+        "description": "Planning Q&A presents multiple-choice options with tradeoffs and a recommendation per question"
+      },
+      "decisions-logging-acceptance": {
+        "description": "know change appends ADR-style entry to .ai/know/decisions.md when alternatives are considered"
+      },
+      "list-count-acceptance": {
+        "description": "know list --type <t> --count returns count integer per type"
+      },
+      "bulk-get-by-type-acceptance": {
+        "description": "know get --type <t> returns full JSON for all entities of that type"
+      },
+      "graph-filter-prefix-acceptance": {
+        "description": "know graph used-by --prefix <p> returns only deps whose ID starts with prefix"
+      },
+      "confirmation-removal-acceptance": {
+        "description": "All know mutating commands (unlink, meta delete, nodes merge/rename/delete/cut) execute without y/N prompt"
+      },
+      "batch-cli-operations-acceptance": {
+        "description": "know link/unlink/add/nodes-delete accept N targets and apply atomically"
+      },
+      "validation-infrastructure-acceptance": {
+        "description": "Graph passes structural and dependency-rule checks before any save"
+      },
+      "layered-validation-acceptance": {
+        "description": "Four validation levels (syntax/structure/semantics/full) callable independently with sub-second budgets"
+      },
+      "graph-coverage-analysis-acceptance": {
+        "description": "Project root reachability percent and gap-summary list of missing chain segments"
+      },
+      "graph-migration-tooling-acceptance": {
+        "description": "graph migrate applies all available migrations idempotently"
+      },
+      "codemap-to-codegraph-acceptance": {
+        "description": "gen codemap walks source tree and emits codemap.json with AST-derived modules/classes/functions"
+      },
+      "semantic-search-acceptance": {
+        "description": "know find <query> returns top entities/refs ranked by embedding similarity"
+      },
+      "bidirectional-graph-linking-acceptance": {
+        "description": "feature connect creates implementation: ref in spec-graph and graph-link ref in code-graph"
+      },
+      "feature-lifecycle-acceptance": {
+        "description": "Feature transitions through planned \u2192 in-progress \u2192 review-ready \u2192 complete with required artifacts at each stage"
+      },
+      "op-level-tracking-acceptance": {
+        "description": "Each op binds to commits via git notes and reports status within parent feature"
+      },
+      "requirements-system-acceptance": {
+        "description": "Requirements have status (planned/in-progress/complete/blocked), acceptance criteria, and parent feature"
+      },
+      "workflow-branch-entity-acceptance": {
+        "description": "Workflows hold ordered action sequences; same action can appear in multiple workflows"
+      },
+      "spec-generation-acceptance": {
+        "description": "gen feature-spec emits 11-section markdown including overview, users, requirements, acceptance, test plan"
+      },
+      "graph-visualizers-acceptance": {
+        "description": "All seven visualizers consume the same parsed graph and render in their target format"
+      },
+      "node-lifecycle-acceptance": {
+        "description": "deprecate/merge/rename/delete/clone/cut preserve graph integrity and update all references"
+      },
+      "build-orchestration-acceptance": {
+        "description": "graph build-order returns topologically-sorted list respecting depends_on edges"
+      },
+      "init-and-scaffolding-acceptance": {
+        "description": "know init copies templates, installs slash commands to .claude/commands/know/, injects know-instructions block into CLAUDE.md"
+      },
+      "python-cli-migration-acceptance": {
+        "description": "All graph operations available via single Python CLI binary; no JS/browser runtime required"
       }
     },
     "interface": {
@@ -136,6 +401,27 @@
       },
       "sidecard-panel": {
         "description": "Right-side panel that opens on feature card click. Header: feature name + status. Parent section: linked user and objective with click-to-scope. Child tree: accordion of actions, components, operations grouped by type. Reference list: flat list of linked references with type badges. Close button returns to kanban-only view."
+      },
+      "args-injection-cli": {
+        "description": "/<cmd> <args> form on every slash command, args interpolated into prompt body"
+      },
+      "mcq-question-format": {
+        "description": "Each question shows: prompt, 2-5 options, tradeoff per option, recommended choice"
+      },
+      "list-count-cli": {
+        "description": "know list --type <type> --count outputs N entities"
+      },
+      "bulk-get-cli": {
+        "description": "know get --type <type> outputs entity map"
+      },
+      "prefix-filter-cli": {
+        "description": "--prefix flag on graph used-by"
+      },
+      "batch-cli": {
+        "description": "Multiple positional targets per command, single graph-write per call"
+      },
+      "visualizer-cli": {
+        "description": "know viz {tree,dot,mermaid,d3,d3-tree,html,fzf} <entity?>"
       }
     },
     "business-logic": {
@@ -144,6 +430,27 @@
       },
       "horizon-columns": {
         "description": "Kanban columns are derived from meta.horizons in the spec-graph at runtime. Each horizon key becomes a column. Features are slotted into columns based on their horizon assignment status. Column order follows the order of horizons in meta. Empty horizons still render as columns."
+      },
+      "destructive-shift": {
+        "description": "Destructive protection moves from confirmation to graph-write hook + diff log"
+      },
+      "validation-pipeline": {
+        "description": "Schema check, dep rule check, gap analysis, chain validation in sequence"
+      },
+      "validation-layers": {
+        "description": "syntax ~ms format, structure ~50ms schema, semantics ~200ms rules, full = +gap analysis"
+      },
+      "migration-engine": {
+        "description": "Migrations are pure transforms; each detects applicability before mutating"
+      },
+      "search-pipeline": {
+        "description": "Tokenize \u2192 embed \u2192 cosine rank \u2192 return top-N with score"
+      },
+      "node-ops-invariants": {
+        "description": "All ops are atomic; no operation leaves dangling refs"
+      },
+      "build-order-algo": {
+        "description": "Kahn's algorithm; surfaces cycles as errors; ties broken by entity key"
       }
     },
     "api-contract": {
@@ -181,6 +488,95 @@
         "description": "Validator warning for status=complete without version",
         "file_path": "know/src/validation.py"
       }
+    },
+    "implementation": {
+      "workflow-branch-entity-impl": [
+        "graph-link:src.workflow"
+      ],
+      "spec-dashboard-impl": [
+        "graph-link:src.server"
+      ],
+      "horizons-migration-impl": [
+        "graph-link:horizons-migration--src.migration"
+      ],
+      "confirmation-removal-impl": [
+        "graph-link:confirmation-removal--know"
+      ],
+      "feature-version-targets-impl": [
+        "graph-link:know"
+      ],
+      "validation-infrastructure-impl": [
+        "graph-link:validation-infrastructure--src.validation"
+      ],
+      "python-cli-migration-impl": [
+        "graph-link:src.__init__"
+      ],
+      "requirements-system-impl": [
+        "graph-link:src.requirements"
+      ],
+      "bidirectional-graph-linking-impl": [
+        "graph-link:src.graph"
+      ],
+      "semantic-search-impl": [
+        "graph-link:src.semantic_search"
+      ],
+      "batch-cli-operations-impl": [
+        "graph-link:src.async_graph"
+      ],
+      "codemap-to-codegraph-impl": [
+        "graph-link:src.codemap_to_graph"
+      ],
+      "graph-visualizers-impl": [
+        "graph-link:src.visualizers.base"
+      ],
+      "node-lifecycle-impl": [
+        "graph-link:src.deprecation"
+      ],
+      "spec-generation-impl": [
+        "graph-link:src.generators"
+      ],
+      "feature-lifecycle-impl": [
+        "graph-link:src.feature_tracker"
+      ],
+      "op-level-tracking-impl": [
+        "graph-link:src.op_manager"
+      ],
+      "build-orchestration-impl": [
+        "graph-link:src.build_executor"
+      ],
+      "layered-validation-impl": [
+        "graph-link:src.validation"
+      ],
+      "graph-coverage-analysis-impl": [
+        "graph-link:src.coverage"
+      ],
+      "graph-migration-tooling-impl": [
+        "graph-link:src.migration"
+      ],
+      "init-and-scaffolding-impl": [
+        "graph-link:init-and-scaffolding--src.entities"
+      ],
+      "bulk-get-by-type-impl": [
+        "graph-link:bulk-get-by-type--src.entities"
+      ],
+      "list-count-impl": [
+        "graph-link:src.entities"
+      ],
+      "graph-filter-prefix-impl": [
+        "graph-link:src.dependencies"
+      ],
+      "args-injection-impl": [
+        "graph-link:args-injection--know"
+      ],
+      "mcq-planning-impl": [
+        "graph-link:mcq-planning--know"
+      ],
+      "decisions-logging-impl": [
+        "graph-link:decisions-logging--know"
+      ],
+      "code-graph-scoring-impl": [
+        "graph-link:code-graph-scoring--src.coverage"
+      ]
     }
   },
   "entities": {
@@ -248,6 +644,74 @@
       "feature-version-targets": {
         "name": "Feature Version Targets",
         "description": "Optional version field on meta.horizons entries, CLI affordances (horizons add --version, feature version, feature log), validator warning on status=complete without version, and markdown/JSON featurelog generator grouped by objective."
+      },
+      "validation-infrastructure": {
+        "name": "Validation Infrastructure",
+        "description": "Comprehensive graph validation framework \u2014 schema checks, dependency rule enforcement, gap analysis, chain validation. Foundation for all later spec-graph integrity work."
+      },
+      "python-cli-migration": {
+        "name": "Python CLI Migration",
+        "description": "Replace early JavaScript webapp graph builder with single-binary Python CLI (know.py + src/). Pivot from browser-based QA to terminal-first workflow."
+      },
+      "requirements-system": {
+        "name": "Requirements-Driven System",
+        "description": "Replace flat todo.md with structured requirement entities tracked per feature. Status lifecycle (planned \u2192 in-progress \u2192 complete), bidirectional links to acceptance criteria."
+      },
+      "bidirectional-graph-linking": {
+        "name": "Bidirectional Graph Linking",
+        "description": "Cross-graph traceability via implementation: refs (spec\u2192code) and graph-link refs (code\u2192spec). Enables feature connect command and lights up implemented status in horizons list."
+      },
+      "semantic-search": {
+        "name": "Semantic Search + Spec Diff",
+        "description": "Embedding-based search across entities and references (know find), append-only diff-graph.jsonl log of every mutation. Layered validation pipeline."
+      },
+      "batch-cli-operations": {
+        "name": "Batch CLI Operations",
+        "description": "link/unlink/add/nodes-delete accept multiple targets in one invocation. Reduces script overhead and graph-write thrashing."
+      },
+      "codemap-to-codegraph": {
+        "name": "Codemap to Code-Graph",
+        "description": "AST-based code parser that walks source tree, extracts modules/classes/functions with their dependencies, and emits a code-graph.json mirroring the spec-graph schema. Foundation for cross-graph traceability."
+      },
+      "graph-visualizers": {
+        "name": "Graph Visualizers",
+        "description": "Seven render targets for graph data: rich-tree (terminal), Graphviz (SVG/PNG/PDF), Mermaid, D3 force-directed, D3 collapsible tree, PyVis HTML, and fzf interactive picker. Each shares a base visualizer interface."
+      },
+      "node-lifecycle": {
+        "name": "Node Lifecycle Operations",
+        "description": "Full node management: clone (with up/downstream deps), cut (remove keep deps), delete, deprecate/undeprecate, merge, rename. Preserves graph integrity across all operations."
+      },
+      "spec-generation": {
+        "name": "Spec Generation",
+        "description": "Derive markdown documentation from graph: gen spec (single entity), gen feature-spec (11-section feature doc), gen docs (per-feature folder), gen sitemap (interfaces), gen trace (entity across spec\u2194code), gen trace-matrix (user\u2192requirement chain)."
+      },
+      "feature-lifecycle": {
+        "name": "Feature Lifecycle",
+        "description": "End-to-end feature workflow: status, done (tag commits + update horizon + close requirements), tag (git notes per feature), contract management, validate-contracts (drift detection), impact (downstream features), coverage (test aggregation), log (featurelog generation)."
+      },
+      "op-level-tracking": {
+        "name": "Op-Level Progress Tracking",
+        "description": "Sub-feature progress with op next/start/done/reset/status. Each op binds to commits and tracks granular implementation steps within a single feature."
+      },
+      "build-orchestration": {
+        "name": "Build Orchestration",
+        "description": "Topological build order from graph dependencies (graph build-order). Build executor walks the order and invokes per-feature build steps via slash commands."
+      },
+      "layered-validation": {
+        "name": "Layered Validation Pipeline",
+        "description": "Four-level validator: syntax (~ms format check), structure (~50ms schema), semantics (~200ms dep rules), full (gap analysis + completeness). Each layer is independently invokable."
+      },
+      "graph-coverage-analysis": {
+        "name": "Graph Coverage and Gap Analysis",
+        "description": "Reachability percent from project root, gap analysis identifying missing dependency chains, gap-summary, gap-missing, orphan detection, completeness scoring per entity."
+      },
+      "graph-migration-tooling": {
+        "name": "Graph Migration Tooling",
+        "description": "Schema migration framework. graph migrate applies all available migrations. graph migrate-rules analyzes impact of switching dependency rule sets. Used for phase\u2192horizon and other terminology shifts."
+      },
+      "init-and-scaffolding": {
+        "name": "Init and Scaffolding",
+        "description": "know init copies templates to .ai/know/, installs 14 slash commands to .claude/commands/know/, writes agent templates, and injects know-instructions into CLAUDE.md. One-command project bootstrap."
       }
     },
     "workflow": {},
@@ -401,13 +865,26 @@
         "feature:graph-filter-prefix",
         "feature:code-graph-scoring",
         "feature:spec-dashboard",
-        "feature:horizons-migration"
+        "feature:horizons-migration",
+        "feature:validation-infrastructure",
+        "feature:python-cli-migration",
+        "feature:bidirectional-graph-linking",
+        "feature:semantic-search",
+        "feature:codemap-to-codegraph",
+        "feature:graph-visualizers",
+        "feature:spec-generation",
+        "feature:layered-validation",
+        "feature:graph-coverage-analysis",
+        "feature:graph-migration-tooling"
       ]
     },
     "feature:workflow-branch-entity": {
       "depends_on": [
         "configuration:workflow-config",
-        "code-link:workflow-branch-entity-code"
+        "code-link:workflow-branch-entity-code",
+        "implementation:workflow-branch-entity-impl",
+        "acceptance-criterion:workflow-branch-entity-acceptance",
+        "data-model:workflow-record"
       ]
     },
     "feature:code-graph-scoring": {
@@ -417,7 +894,8 @@
         "constraint:grade-file-integrity",
         "acceptance-criterion:grade-determinism",
         "metric:graph-health-dimensions",
-        "configuration:grade-runtime-config"
+        "configuration:grade-runtime-config",
+        "implementation:code-graph-scoring-impl"
       ]
     },
     "feature:spec-dashboard": {
@@ -468,7 +946,8 @@
         "api-contract:undo-api",
         "action:change-horizon",
         "business-logic:horizon-columns",
-        "acceptance-criterion:dashboard-kanban-horizons"
+        "acceptance-criterion:dashboard-kanban-horizons",
+        "implementation:spec-dashboard-impl"
       ]
     },
     "component:graph-parser": {
@@ -598,38 +1077,205 @@
         "feature:mcq-planning",
         "feature:args-injection",
         "feature:confirmation-removal",
-        "feature:feature-version-targets"
+        "feature:feature-version-targets",
+        "feature:requirements-system",
+        "feature:batch-cli-operations",
+        "feature:node-lifecycle",
+        "feature:feature-lifecycle",
+        "feature:op-level-tracking",
+        "feature:build-orchestration",
+        "feature:init-and-scaffolding"
       ]
     },
     "feature:horizons-migration": {
       "depends_on": [
-        "code-link:horizons-migration-code"
+        "code-link:horizons-migration-code",
+        "implementation:horizons-migration-impl"
       ]
     },
     "feature:confirmation-removal": {
       "depends_on": [
-        "code-link:confirmation-removal-code"
+        "code-link:confirmation-removal-code",
+        "implementation:confirmation-removal-impl",
+        "acceptance-criterion:confirmation-removal-acceptance",
+        "business-logic:destructive-shift"
       ]
     },
     "feature:decisions-logging": {
       "depends_on": [
-        "source-file:change-template"
+        "source-file:change-template",
+        "acceptance-criterion:decisions-logging-acceptance",
+        "data-model:decision-entry",
+        "implementation:decisions-logging-impl"
       ]
     },
     "feature:mcq-planning": {
       "depends_on": [
-        "source-file:plan-template"
+        "source-file:plan-template",
+        "acceptance-criterion:mcq-planning-acceptance",
+        "interface:mcq-question-format",
+        "implementation:mcq-planning-impl"
       ]
     },
     "feature:args-injection": {
       "depends_on": [
-        "source-file:command-templates"
+        "source-file:command-templates",
+        "acceptance-criterion:args-injection-acceptance",
+        "interface:args-injection-cli",
+        "implementation:args-injection-impl"
       ]
     },
     "feature:feature-version-targets": {
       "depends_on": [
         "source-file:feature-version-cli",
-        "source-file:feature-version-validator"
+        "source-file:feature-version-validator",
+        "implementation:feature-version-targets-impl"
+      ]
+    },
+    "feature:validation-infrastructure": {
+      "depends_on": [
+        "code-link:validation-infrastructure-code",
+        "implementation:validation-infrastructure-impl",
+        "acceptance-criterion:validation-infrastructure-acceptance",
+        "business-logic:validation-pipeline"
+      ]
+    },
+    "feature:python-cli-migration": {
+      "depends_on": [
+        "code-link:python-cli-migration-code",
+        "implementation:python-cli-migration-impl",
+        "acceptance-criterion:python-cli-migration-acceptance",
+        "configuration:cli-runtime"
+      ]
+    },
+    "feature:requirements-system": {
+      "depends_on": [
+        "code-link:requirements-system-code",
+        "implementation:requirements-system-impl",
+        "acceptance-criterion:requirements-system-acceptance",
+        "data-model:requirement-record"
+      ]
+    },
+    "feature:bidirectional-graph-linking": {
+      "depends_on": [
+        "code-link:bidirectional-graph-linking-code",
+        "implementation:bidirectional-graph-linking-impl",
+        "acceptance-criterion:bidirectional-graph-linking-acceptance",
+        "data-model:cross-link-ref"
+      ]
+    },
+    "feature:semantic-search": {
+      "depends_on": [
+        "code-link:semantic-search-code",
+        "implementation:semantic-search-impl",
+        "acceptance-criterion:semantic-search-acceptance",
+        "business-logic:search-pipeline"
+      ]
+    },
+    "feature:batch-cli-operations": {
+      "depends_on": [
+        "code-link:batch-cli-operations-code",
+        "implementation:batch-cli-operations-impl",
+        "acceptance-criterion:batch-cli-operations-acceptance",
+        "interface:batch-cli"
+      ]
+    },
+    "feature:codemap-to-codegraph": {
+      "depends_on": [
+        "implementation:codemap-to-codegraph-impl",
+        "acceptance-criterion:codemap-to-codegraph-acceptance",
+        "data-model:codemap-schema"
+      ]
+    },
+    "feature:graph-visualizers": {
+      "depends_on": [
+        "implementation:graph-visualizers-impl",
+        "acceptance-criterion:graph-visualizers-acceptance",
+        "interface:visualizer-cli"
+      ]
+    },
+    "feature:node-lifecycle": {
+      "depends_on": [
+        "implementation:node-lifecycle-impl",
+        "acceptance-criterion:node-lifecycle-acceptance",
+        "business-logic:node-ops-invariants"
+      ]
+    },
+    "feature:spec-generation": {
+      "depends_on": [
+        "implementation:spec-generation-impl",
+        "acceptance-criterion:spec-generation-acceptance",
+        "data-model:feature-spec-doc"
+      ]
+    },
+    "feature:feature-lifecycle": {
+      "depends_on": [
+        "implementation:feature-lifecycle-impl",
+        "acceptance-criterion:feature-lifecycle-acceptance",
+        "data-model:feature-state"
+      ]
+    },
+    "feature:op-level-tracking": {
+      "depends_on": [
+        "implementation:op-level-tracking-impl",
+        "acceptance-criterion:op-level-tracking-acceptance",
+        "data-model:op-state"
+      ]
+    },
+    "feature:build-orchestration": {
+      "depends_on": [
+        "implementation:build-orchestration-impl",
+        "acceptance-criterion:build-orchestration-acceptance",
+        "business-logic:build-order-algo"
+      ]
+    },
+    "feature:layered-validation": {
+      "depends_on": [
+        "implementation:layered-validation-impl",
+        "acceptance-criterion:layered-validation-acceptance",
+        "business-logic:validation-layers"
+      ]
+    },
+    "feature:graph-coverage-analysis": {
+      "depends_on": [
+        "implementation:graph-coverage-analysis-impl",
+        "acceptance-criterion:graph-coverage-analysis-acceptance",
+        "data-model:coverage-report"
+      ]
+    },
+    "feature:graph-migration-tooling": {
+      "depends_on": [
+        "implementation:graph-migration-tooling-impl",
+        "acceptance-criterion:graph-migration-tooling-acceptance",
+        "business-logic:migration-engine"
+      ]
+    },
+    "feature:init-and-scaffolding": {
+      "depends_on": [
+        "implementation:init-and-scaffolding-impl",
+        "acceptance-criterion:init-and-scaffolding-acceptance",
+        "configuration:init-targets"
+      ]
+    },
+    "feature:bulk-get-by-type": {
+      "depends_on": [
+        "implementation:bulk-get-by-type-impl",
+        "acceptance-criterion:bulk-get-by-type-acceptance",
+        "interface:bulk-get-cli"
+      ]
+    },
+    "feature:list-count": {
+      "depends_on": [
+        "implementation:list-count-impl",
+        "acceptance-criterion:list-count-acceptance",
+        "interface:list-count-cli"
+      ]
+    },
+    "feature:graph-filter-prefix": {
+      "depends_on": [
+        "implementation:graph-filter-prefix-impl",
+        "acceptance-criterion:graph-filter-prefix-acceptance",
+        "interface:prefix-filter-cli"
       ]
     }
   }

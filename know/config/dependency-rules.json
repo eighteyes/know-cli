@@ -152,6 +152,7 @@
     "assumption": "Explicit lists of technical and business assumptions underlying the design",
     "phase": "Project implementation phases with dependencies and parallelization information",
     "out_of_scope": "Features and capabilities explicitly excluded from the project",
+    "risks": "Known risks, unknowns, and concerns for the project",
     "deployment": "Current deployment status and rollout information for different features",
     "project": "High-level project information including name, tagline, and brand promise",
     "decision": "Architecture and design decisions with rationale, alternatives considered, and trade-offs",
@@ -247,6 +248,14 @@
         "mobile_app_development",
         "hardware_manufacturing",
         "third_party_integrations"
+      ]
+    },
+    "risks": {
+      "schema": "ARRAY<STRING>",
+      "note": "Known risks, unknowns, and concerns for the project",
+      "examples": [
+        "third-party API rate limits not yet confirmed",
+        "auth requirements may change before launch"
       ]
     },
     "deprecated": {

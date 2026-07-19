@@ -165,6 +165,7 @@ class GraphValidator:
         checks = [
             self._validate_entity_schema,
             self._validate_orphaned_nodes,
+            self._validate_dangling_edges,
             self._validate_entity_types,
             self._validate_reference_usage,
         ]
@@ -283,6 +284,26 @@ class GraphValidator:
                 if not isinstance(horizons_meta, dict):
                     results['errors'].append("meta.horizons_metadata must be a dict")
 
+            # Validate tasks structure if present
+            if 'tasks' in meta:
+                tasks = meta['tasks']
+                if not isinstance(tasks, dict):
+                    results['errors'].append("meta.tasks must be a dict")
+                else:
+                    valid_task_statuses = {'pending', 'in-progress', 'complete'}
+                    for task_key, task_entry in tasks.items():
+                        if not isinstance(task_entry, dict):
+                            results['errors'].append(
+                                f"meta.tasks.{task_key} must be a dict"
+                            )
+                            continue
+                        status = task_entry.get('status')
+                        if status and status not in valid_task_statuses:
+                            results['errors'].append(
+                                f"meta.tasks.{task_key}.status '{status}' is invalid; "
+                                f"must be one of: {', '.join(sorted(valid_task_statuses))}"
+                            )
+
         # Check entities structure
         if 'entities' in data:
             if not isinstance(data['entities'], dict):
@@ -343,7 +364,8 @@ class GraphValidator:
         # Operational keys always allowed (used by the system)
         operational_keys = {
             'horizons', 'horizons_metadata', 'code_graph_path',
-            'spec_graph_path', 'dependency_rules', 'feature_specs'
+            'spec_graph_path', 'dependency_rules', 'feature_specs',
+            'tasks',
         }
 
         # Standard envelope keys present on all graphs
@@ -520,6 +542,44 @@ class GraphValidator:
             results['warnings'].append(f"Found {len(missing_from_graph)} entities/references not in graph")
             for node in list(missing_from_graph)[:10]:
                 results['info'].append(f"  Not in graph: {node}")
+
+        return results
+
+    def _validate_dangling_edges(self) -> Dict[str, List[str]]:
+        """Check that every id in graph depends_on/depends_on_ordered exists in entities or references.
+
+        Rule violated: every graph edge target must resolve to a known node.
+        """
+        results = {'errors': [], 'warnings': [], 'info': []}
+
+        data = self.graph.load()
+        entities = data.get('entities', {})
+        references = data.get('references', {})
+        graph = data.get('graph', {})
+
+        # Build set of all known node ids
+        valid_ids: Set[str] = set()
+        for etype, elist in entities.items():
+            if isinstance(elist, dict):
+                for ekey in elist:
+                    valid_ids.add(f"{etype}:{ekey}")
+        for rtype, rlist in references.items():
+            if isinstance(rlist, dict):
+                for rkey in rlist:
+                    valid_ids.add(f"{rtype}:{rkey}")
+
+        from .utils import get_all_deps
+        for node_id, node_data in graph.items():
+            if not isinstance(node_data, dict):
+                continue
+            for dep_id in get_all_deps(node_data):
+                if dep_id not in valid_ids:
+                    results['errors'].append(
+                        f"Dangling edge: {node_id} → {dep_id} (target not found in entities or references)\n"
+                        f"    Rule: every graph edge target must resolve to a known node (know gen rules graph)\n"
+                        f"    Fix: know unlink {node_id} {dep_id}  — or create it: "
+                        f"know add {dep_id.split(':')[0]} {dep_id.split(':', 1)[1]} "
+                        f"'{{\"name\":\"...\",\"description\":\"...\"}}'")
 
         return results
 

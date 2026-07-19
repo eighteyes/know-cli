@@ -278,6 +278,24 @@ class EntityManager:
         if not self._node_exists(to_entity, graph_data):
             print(f"Warning: target node not found in entities or references: {to_entity}")
 
+        # Warn (non-blocking) if this dependency violates the loaded rules.
+        if ':' in from_entity and ':' in to_entity:
+            from_type = from_entity.split(':', 1)[0]
+            to_type = to_entity.split(':', 1)[0]
+            allowed_deps = self.rules.get('allowed_dependencies', {})
+            reference_types = set(
+                self.rules.get('reference_dependency_rule', {}).get('reference_types', [])
+            )
+            # Only check entity→entity links (reference targets are always allowed)
+            if to_type not in reference_types:
+                allowed = allowed_deps.get(from_type, [])
+                if allowed is not None and to_type not in allowed:
+                    print(
+                        f"Warning: dependency {from_entity} → {to_entity} violates rules "
+                        f"({from_type} cannot depend on {to_type}). "
+                        f"Fix: know unlink {from_entity} {to_entity}"
+                    )
+
         # Initialize graph section if needed
         if "graph" not in graph_data:
             graph_data["graph"] = {}

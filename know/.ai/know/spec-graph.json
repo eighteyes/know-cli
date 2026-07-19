@@ -5,15 +5,33 @@
       "description": "Product knowledge graph CLI for AI-driven software development",
       "version": "0.1.2"
     },
-    "phases": {
+    "deprecated": {},
+    "decision": {},
+    "horizons": {
       "done": {},
       "I": {},
       "II": {},
       "III": {},
       "pending": {}
     },
-    "deprecated": {},
-    "decision": {}
+    "review": {
+      "objective-track-implementation-progress": {
+        "node": "objective:track-implementation-progress",
+        "disposition": "QUESTIONED",
+        "note": "no graph validate?",
+        "rationale": "Human suspects this objective is missing a graph-validation dependency/feature; it currently depends only on feature:feature-lifecycle and feature:cross-graph-linking, not feature:graph-validation.",
+        "source": "external spec-graph review",
+        "date": "2026-07-05"
+      },
+      "feature-feature-lifecycle": {
+        "node": "feature:feature-lifecycle",
+        "disposition": "ESCALATED",
+        "note": "",
+        "rationale": "Human wants a deeper review of this feature (Track features via contracts, git integration, drift analysis).",
+        "source": "external spec-graph review",
+        "date": "2026-07-05"
+      }
+    }
   },
   "entities": {
     "user": {

@@ -1,0 +1,22 @@
+version: 1
+session_id: d3b1ca5b-e557-4b6c-bdf5-9d4bdb1c65e1
+turn: 3
+turn_id: d3b1ca5b-e557-4b6c-bdf5-9d4bdb1c65e1-3
+timestamp: 2026-04-20T17:48:20Z
+cwd: /Users/god/projects/know-cli
+project: know-cli
+
+# mechanical facts
+working_turn: true
+files_changed: 6
+diff_lines_added: 0
+diff_lines_removed: 0
+git_commit: "deb30e0236ca8f3878094245f06878aa4d37e056"
+
+# rearmatter
+rearmatter_present: false
+review_doc: ""
+
+# whiskey refinement fields (written by warm distillation — do not touch)
+refined: false
+provenance: null

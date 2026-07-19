@@ -28,6 +28,7 @@ from src import (
     RulesDiffAnalyzer, get_graph_stats
 )
 from src.workflow import WorkflowManager
+from src.cache import GraphNotInitializedError
 
 
 console = Console()
@@ -64,6 +65,46 @@ def suggest_did_you_mean(graph_data, query, include_refs=True):
             console.print(f"[yellow]    {m}[/yellow]")
 
 
+def resolve_id(ctx, raw_id: str) -> str:
+    """Resolve a bare key or full type:key identifier to a confirmed type:key string.
+
+    - Contains ':' → validated as-is (current behavior).
+    - No ':' → searched across all entity+reference ids.
+      - Exactly one match → resolved, info line printed.
+      - Zero matches → error with format hint + fuzzy suggestions, exit 1.
+      - Multiple matches → error listing candidates, exit 1.
+
+    Returns the resolved 'type:key' string. Never returns bare keys.
+    """
+    if ':' in raw_id:
+        return raw_id
+
+    graph_data = ctx.obj['graph'].load()
+
+    # Collect all full ids whose key portion matches raw_id
+    matches = []
+    for etype, elist in graph_data.get('entities', {}).items():
+        if isinstance(elist, dict) and raw_id in elist:
+            matches.append(f"{etype}:{raw_id}")
+    for rtype, rlist in graph_data.get('references', {}).items():
+        if isinstance(rlist, dict) and raw_id in rlist:
+            matches.append(f"{rtype}:{raw_id}")
+
+    if len(matches) == 1:
+        console.print(f"[dim]→ resolved '{raw_id}' to {matches[0]}[/dim]")
+        return matches[0]
+
+    if len(matches) > 1:
+        console.print(f"[red]✗ Ambiguous '{raw_id}': {', '.join(sorted(matches))}[/red]")
+        console.print("  Specify the full type:key form.")
+        sys.exit(1)
+
+    # Zero matches
+    console.print(f"[red]✗ '{raw_id}' not found. Use format: type:key[/red]")
+    suggest_did_you_mean(graph_data, raw_id, include_refs=True)
+    sys.exit(1)
+
+
 def require_node_exists(ctx, node_id, include_refs=True):
     """Exit 1 with a 'not found' message if node_id is not a defined entity/reference.
 
@@ -93,8 +134,8 @@ class SectionedGroup(click.Group):
         super().__init__(*args, **kwargs)
         self.section_commands = {
             'Initialization': ['init'],
-            'Graph': ['add', 'get', 'list', 'search', 'find', 'related', 'link', 'unlink', 'graph', 'check', 'gen', 'nodes', 'viz'],
-            'Project': ['feature', 'horizons', 'req', 'op', 'meta', 'serve'],
+            'Graph': ['add', 'delete', 'get', 'list', 'search', 'find', 'related', 'link', 'unlink', 'graph', 'check', 'gen', 'nodes', 'viz'],
+            'Project': ['feature', 'horizons', 'req', 'task', 'op', 'meta', 'serve'],
         }
 
     def format_commands(self, ctx, formatter):
@@ -132,6 +173,23 @@ class SectionedGroup(click.Group):
             with formatter.section('Other Commands'):
                 self._format_command_list(formatter, unassigned)
 
+    def resolve_command(self, ctx, args):
+        """Resolve command name, suggesting close matches for unknown commands."""
+        try:
+            return super().resolve_command(ctx, args)
+        except click.UsageError:
+            from src.utils import find_fuzzy_match
+            # args[0] is the raw command token (same extraction as Click internals)
+            typed_name = args[0] if args else ''
+            candidates = list(self.list_commands(ctx))
+            matches = find_fuzzy_match(str(typed_name), candidates, threshold=2)
+            if matches:
+                suggestions = ', '.join(f"'{m}'" for m in matches[:3])
+                raise click.UsageError(
+                    f"No such command '{typed_name}'. Did you mean {suggestions}?"
+                )
+            raise
+
     def _format_command_list(self, formatter, commands):
         """Format a list of commands."""
         rows = []
@@ -161,14 +219,33 @@ def _get_type_category(rules_path: str, type_name: str) -> str:
     return 'unknown'
 
 
+def _get_version() -> str:
+    """Read version from package.json (project root) or fall back to 'unknown'."""
+    try:
+        pkg_json = Path(__file__).parent.parent / "package.json"
+        with open(pkg_json, 'r') as f:
+            return json.load(f).get('version', 'unknown')
+    except Exception:
+        return 'unknown'
+
+
 @click.command(cls=SectionedGroup, context_settings=CONTEXT_SETTINGS)
+@click.version_option(version=_get_version(), prog_name='know')
 @click.option('--graph-path', '-g', default='.ai/know/spec-graph.json',
               help='Path to graph file')
 @click.option('--rules-path', '-r', default=None,
               help='Path to dependency rules file (auto-detects based on graph name if not specified)')
 @click.pass_context
 def cli(ctx, graph_path, rules_path):
-    """Know Tool - Manage specification graph efficiently"""
+    """Know Tool - Manage specification graph efficiently
+
+    \b
+    Getting started:
+      know init .          Set up .ai/know/ in your project
+      know add feature <key> '{"name":"...","description":"..."}'
+      know check validate  Check graph health
+    Inside Claude Code, use /know:add and /know:plan for guided workflows.
+    """
     # Ensure parent path exists, adjust for running from know_python dir
     graph_path = Path(graph_path)
     if not graph_path.is_absolute():
@@ -188,8 +265,15 @@ def cli(ctx, graph_path, rules_path):
         local_rules = local_config_dir / rules_file
         rules_path = str(local_rules) if local_rules.exists() else str(package_config_dir / rules_file)
 
+    # Require the graph file to exist when using the default path (no explicit -g).
+    # Power-user / scripting callers who pass -g explicitly get create-on-demand.
+    graph_explicitly_set = (
+        ctx.get_parameter_source('graph_path') == click.core.ParameterSource.COMMANDLINE
+    )
+    require_exists = not graph_explicitly_set
+
     ctx.ensure_object(dict)
-    ctx.obj['graph'] = GraphManager(str(graph_path))
+    ctx.obj['graph'] = GraphManager(str(graph_path), require_exists=require_exists)
     ctx.obj['rules_path'] = rules_path
     ctx.obj['entities'] = EntityManager(ctx.obj['graph'], rules_path=rules_path)
     ctx.obj['deps'] = DependencyManager(ctx.obj['graph'], rules_path=rules_path)
@@ -215,13 +299,13 @@ def add_item(ctx, type_name, keys, json_file, skip_validation):
     """Add one or more entities or references to the graph (auto-detects based on type)
 
     For a single item, trailing JSON is treated as inline data (backward compat).
-    For multiple items, all share the same data (from --json-file or empty).
+    For multiple items, all share the same data (supply with --json-file).
 
     Examples:
         know add feature auth '{"name":"Auth","description":"User authentication"}'
-        know add feature auth dashboard profile
-        know add component login-form '{"name":"Login Form"}'
-        know add -f entity.json feature analytics
+        know add component login-form '{"name":"Login Form","description":"Login UI component"}'
+        know add -f entity.json feature analytics dashboard
+        know add business-logic auth-flow '{"value":"JWT-based session"}'
     """
     # Detect trailing inline JSON arg (backward compat for single-item case)
     inline_data = None
@@ -277,6 +361,7 @@ def add_item(ctx, type_name, keys, json_file, skip_validation):
                 console.print(f"[green]✓ Added entity '{type_name}:{key}'[/green]")
             else:
                 console.print(f"[red]✗ Failed to add entity '{type_name}:{key}': {error}[/red]")
+                console.print(f"[dim]  Example: know add {type_name} {key} '{{\"name\":\"{key.replace('-', ' ').title()}\",\"description\":\"...\"}}' [/dim]")
                 failed = True
 
         else:  # reference
@@ -493,9 +578,7 @@ def get_item(ctx, path):
         know get component:login-form      # Entity
         know -g .ai/know/code-graph.json get module:graph
     """
-    if ':' not in path:
-        console.print(f"[red]Invalid path '{path}'. Use format: type:key[/red]")
-        sys.exit(1)
+    path = resolve_id(ctx, path)
 
     type_name = path.split(':', 1)[0]
     category = _get_type_category(ctx.obj['rules_path'], type_name)
@@ -507,7 +590,7 @@ def get_item(ctx, path):
             suggest_did_you_mean(ctx.obj['graph'].load(), path)
             sys.exit(1)
         console.print(f"\n[bold cyan]{path}[/bold cyan]")
-        rprint(e)
+        click.echo(json.dumps(e, indent=2))
 
     elif category == 'reference':
         ref_type, ref_key = path.split(':', 1)
@@ -520,7 +603,7 @@ def get_item(ctx, path):
             sys.exit(1)
 
         console.print(f"\n[bold cyan]{path}[/bold cyan]")
-        rprint(refs[ref_type][ref_key])
+        click.echo(json.dumps(refs[ref_type][ref_key], indent=2))
 
     else:
         console.print(f"[red]Unknown type '{type_name}'. Check dependency rules.[/red]")
@@ -613,6 +696,7 @@ def list_items(ctx, type_filter):
         console.print(table)
     else:
         console.print("[yellow]No entities found[/yellow]")
+        console.print("[dim]  Hint: know add feature <key> '{\"name\":\"...\",\"description\":\"...\"}'[/dim]")
 
     # Display references
     if refs:
@@ -893,6 +977,8 @@ def related(ctx, entity_id, limit):
         know related feature:auth
         know related component:api-client --limit 20
     """
+    entity_id = resolve_id(ctx, entity_id)
+
     from src import SearchIndex, SemanticSearcher
 
     # Initialize search index
@@ -944,6 +1030,7 @@ def nodes_deprecate(ctx, entity_id, reason, replacement, remove_by):
         know nodes deprecate component:old-auth --reason "Replaced by new-auth"
         know nodes deprecate feature:legacy --reason "Obsolete" --replacement feature:modern
     """
+    entity_id = resolve_id(ctx, entity_id)
     from src.deprecation import DeprecationManager
 
     dm = DeprecationManager(ctx.obj['graph'])
@@ -974,6 +1061,7 @@ def nodes_undeprecate(ctx, entity_id):
     Examples:
         know nodes undeprecate component:old-auth
     """
+    entity_id = resolve_id(ctx, entity_id)
     from src.deprecation import DeprecationManager
 
     dm = DeprecationManager(ctx.obj['graph'])
@@ -1043,6 +1131,8 @@ def nodes_merge(ctx, from_entity, into_entity, keep, yes):
         know nodes merge feature:duplicate feature:original --keep
         know nodes merge action:old action:new
     """
+    from_entity = resolve_id(ctx, from_entity)
+    into_entity = resolve_id(ctx, into_entity)
     graph_data = ctx.obj['graph'].load()
 
     # Parse entity paths
@@ -1124,6 +1214,7 @@ def nodes_rename(ctx, entity_id, new_key, yes):
         know nodes rename feature:auth authentication
         know nodes rename action:setup action:initialize
     """
+    entity_id = resolve_id(ctx, entity_id)
     graph_data = ctx.obj['graph'].load()
 
     # Parse entity path
@@ -1199,6 +1290,7 @@ def nodes_delete(ctx, entity_ids, yes):
         know nodes delete feature:cancelled
         know nodes delete feature:a feature:b feature:c
     """
+    entity_ids = tuple(resolve_id(ctx, eid) for eid in entity_ids)
     graph_data = ctx.obj['graph'].load()
     graph_section = graph_data.get('graph', {})
 
@@ -1269,6 +1361,7 @@ def nodes_cut(ctx, entity_id, yes):
         know nodes cut feature:swap-out
         know nodes cut data-model:old-schema
     """
+    entity_id = resolve_id(ctx, entity_id)
     graph_data = ctx.obj['graph'].load()
 
     # Parse node path
@@ -1327,6 +1420,7 @@ def nodes_update(ctx, entity_id, data):
         know nodes update component:api '{"description":"Updated description"}'
         know nodes update code-link:my-ref '{"status":"tested"}'
     """
+    entity_id = resolve_id(ctx, entity_id)
     graph_data = ctx.obj['graph'].load()
 
     # Parse node path
@@ -1383,6 +1477,7 @@ def nodes_clone(ctx, entity_id, new_key, no_upstream, no_downstream):
         know nodes clone component:auth component:auth-v2
         know nodes clone feature:login feature:login-mobile --no-upstream
     """
+    entity_id = resolve_id(ctx, entity_id)
     graph_data = ctx.obj['graph'].load()
 
     # Parse entity path
@@ -1440,6 +1535,23 @@ def nodes_clone(ctx, entity_id, new_key, no_upstream, no_downstream):
 
 
 # =============================================================================
+# TOP-LEVEL DELETE command (alias for nodes delete)
+# =============================================================================
+@cli.command(name='delete')
+@click.argument('entity_ids', nargs=-1, required=True)
+@click.option('--yes', '-y', is_flag=True, hidden=True, help='Deprecated: no-op, kept for backwards compat')
+@click.pass_context
+def delete_item(ctx, entity_ids, yes):
+    """Remove one or more entities or references (alias of `nodes delete`)
+
+    Examples:
+        know delete feature:auth
+        know delete component:obsolete feature:cancelled
+    """
+    ctx.invoke(nodes_delete, entity_ids=entity_ids, yes=yes)
+
+
+# =============================================================================
 # GRAPH group
 # =============================================================================
 @cli.group(context_settings=CONTEXT_SETTINGS)
@@ -1466,6 +1578,8 @@ def link(ctx, from_entity, to_entities, position, after, auto_create):
         know link workflow:onboarding action:welcome --after action:verify
         know link workflow:onboarding action:new-step --auto-create
     """
+    from_entity = resolve_id(ctx, from_entity)
+    to_entities = tuple(resolve_id(ctx, t) for t in to_entities)
     # Check if this is a workflow (ordered dependencies)
     if from_entity.startswith('workflow:'):
         # Use WorkflowManager for ordered linking
@@ -1516,6 +1630,8 @@ def unlink(ctx, from_entity, to_entities, yes):
         know unlink feature:auth action:login action:logout
         know unlink workflow:onboarding action:signup
     """
+    from_entity = resolve_id(ctx, from_entity)
+    to_entities = tuple(resolve_id(ctx, t) for t in to_entities)
     # Check if this is a workflow (ordered dependencies)
     if from_entity.startswith('workflow:'):
         # Use WorkflowManager for ordered unlinking
@@ -1560,6 +1676,7 @@ def graph_uses(ctx, entity_path, recursive):
         know graph uses feature:auth --direct
         know graph uses component:login-form --recursive
     """
+    entity_path = resolve_id(ctx, entity_path)
     require_node_exists(ctx, entity_path)
     deps = ctx.obj['graph'].find_dependencies(entity_path, recursive)
 
@@ -1599,6 +1716,7 @@ def graph_used_by(ctx, entity_path, recursive):
         know graph used-by action:login --direct
         know graph used-by data-model:user-profile
     """
+    entity_path = resolve_id(ctx, entity_path)
     require_node_exists(ctx, entity_path)
     deps = ctx.obj['graph'].find_dependents(entity_path, recursive)
 
@@ -2239,11 +2357,13 @@ def graph_traverse(ctx, entity_id, direction):
 # =============================================================================
 # CHECK group
 # =============================================================================
-@graph.group(name='check', context_settings=CONTEXT_SETTINGS)
+@graph.group(name='check', context_settings=CONTEXT_SETTINGS, invoke_without_command=True)
 @click.pass_context
 def check(ctx):
     """Validate graph structure and analyze health"""
-    pass
+    if ctx.invoked_subcommand is None:
+        # Run validate when no subcommand given
+        ctx.invoke(check_validate)
 
 
 # Top-level alias: `know check ...` mirrors `know graph check ...`
@@ -6314,6 +6434,322 @@ def req_block(ctx, req_id, by):
 
 
 # =============================================================================
+# TASK group - Lightweight unassigned task tracking
+# =============================================================================
+
+def _task_slug(description: str, max_len: int = 40) -> str:
+    """Auto-generate a kebab-case key from a description.
+
+    Lowercase, non-alphanumeric chars become hyphens, consecutive hyphens
+    are collapsed, leading/trailing hyphens stripped, truncated at a word
+    boundary no longer than max_len characters.
+    """
+    slug = description.lower()
+    slug = re.sub(r'[^a-z0-9]+', '-', slug)
+    slug = slug.strip('-')
+    if len(slug) <= max_len:
+        return slug
+    # Truncate at word boundary
+    truncated = slug[:max_len]
+    last_hyphen = truncated.rfind('-')
+    if last_hyphen > 0:
+        truncated = truncated[:last_hyphen]
+    return truncated
+
+
+def _load_tasks(graph_data: dict) -> dict:
+    """Return meta.tasks dict (may be empty), does not mutate."""
+    return graph_data.get('meta', {}).get('tasks', {})
+
+
+def _ensure_tasks_section(graph_data: dict) -> dict:
+    """Ensure meta.tasks exists; mutates and returns graph_data."""
+    if 'meta' not in graph_data:
+        graph_data['meta'] = {}
+    if 'tasks' not in graph_data['meta']:
+        graph_data['meta']['tasks'] = {}
+    return graph_data
+
+
+@cli.group(context_settings=CONTEXT_SETTINGS)
+@click.pass_context
+def task(ctx):
+    """Manage lightweight unassigned tasks (promote to requirements with task assign)"""
+    pass
+
+
+@task.command(name='add')
+@click.argument('description')
+@click.option('--key', '-k', default=None, help='Override auto-generated key')
+@click.option('--status', '-s', default='pending',
+              type=click.Choice(['pending', 'in-progress', 'complete']),
+              help='Initial status (default: pending)')
+@click.pass_context
+def task_add(ctx, description, key, status):
+    """Add an unassigned task.
+
+    A kebab-case key is auto-generated from the description; use --key to override.
+
+    Examples:
+        know task add "Rotate the API key"
+        know task add "Write release notes" --key release-notes
+        know task add "Draft changelog" --status in-progress
+    """
+    from datetime import date
+
+    graph_data = ctx.obj['graph'].load()
+    _ensure_tasks_section(graph_data)
+    tasks = graph_data['meta']['tasks']
+
+    task_key = key if key else _task_slug(description)
+
+    if task_key in tasks:
+        console.print(f"[red]✗ Task key '{task_key}' already exists[/red]")
+        console.print(f"[dim]  Use --key to specify a different key[/dim]")
+        sys.exit(1)
+
+    entry = {
+        'description': description,
+        'status': status,
+        'created_date': date.today().isoformat(),
+    }
+    tasks[task_key] = entry
+    ctx.obj['graph'].save_graph(graph_data)
+
+    console.print(f"[green]✓ Added task '{task_key}'[/green]")
+    console.print(f"  Description: {description}")
+    console.print(f"  Status: {status}")
+
+
+@task.command(name='list')
+@click.option('--all', 'show_all', is_flag=True, help='Include completed tasks')
+@click.pass_context
+def task_list(ctx, show_all):
+    """List horizon requirements and unassigned tasks.
+
+    Outputs horizon-grouped requirements (pending/in-progress) followed by
+    unassigned tasks.  Use --all to include completed items.
+
+    Examples:
+        know task list
+        know task list --all
+    """
+    from src.requirements import RequirementManager
+
+    graph_data = ctx.obj['graph'].load()
+    rm = RequirementManager(ctx.obj['graph'])
+
+    status_icons = {
+        'pending': '⚪',
+        'in-progress': '🔄',
+        'blocked': '🚫',
+        'complete': '✅',
+        'verified': '✅',
+    }
+
+    incomplete_statuses = {'pending', 'in-progress', 'blocked'}
+
+    # --- Horizon sections ---
+    horizons_data = graph_data.get('meta', {}).get('horizons', {})
+    horizons_metadata = graph_data.get('meta', {}).get('horizons_metadata', {})
+
+    roman_order = ['I', 'II', 'III', 'IV', 'V']
+    horizon_keys = [k for k in roman_order if k in horizons_data]
+
+    printed_any_horizon = False
+    for phase_key in horizon_keys:
+        phase_entities = horizons_data.get(phase_key, {})
+        if not phase_entities:
+            continue
+
+        phase_meta = horizons_metadata.get(phase_key, {})
+        phase_name = phase_meta.get('name', phase_key)
+
+        # Collect requirements for each feature entity in this horizon
+        horizon_rows = []
+        for entity_id, entity_meta in phase_entities.items():
+            if not entity_id.startswith('feature:'):
+                continue
+            feature_name = entity_id.split(':', 1)[1]
+            reqs = rm.get_feature_requirements(feature_name)
+            for r in reqs:
+                if not show_all and r['status'] not in incomplete_statuses:
+                    continue
+                horizon_rows.append((entity_id, r))
+
+        if not horizon_rows:
+            continue
+
+        printed_any_horizon = True
+        console.print(f"\n[bold cyan]Horizon {phase_key}: {phase_name}[/bold cyan]")
+        for entity_id, r in horizon_rows:
+            icon = status_icons.get(r['status'], '❓')
+            console.print(f"  {icon} [bold]{r['name']}[/bold]  [dim]{r['id']}[/dim]")
+            if r.get('blocked_by'):
+                console.print(f"     [red]Blocked by: {r['blocked_by']}[/red]")
+
+    # --- Unassigned tasks ---
+    tasks = _load_tasks(graph_data)
+    visible_tasks = {
+        k: v for k, v in tasks.items()
+        if show_all or v.get('status') in incomplete_statuses
+    }
+
+    console.print(f"\n[bold cyan]Unassigned Tasks[/bold cyan]")
+    if not visible_tasks:
+        if not tasks:
+            console.print(
+                '  [dim]No tasks. Add one: know task add "..."[/dim]'
+            )
+        else:
+            console.print('  [dim]No pending tasks. Use --all to see completed.[/dim]')
+    else:
+        for task_key, entry in visible_tasks.items():
+            icon = status_icons.get(entry.get('status', 'pending'), '⚪')
+            console.print(f"  {icon} [bold]{entry.get('description', task_key)}[/bold]  [dim]{task_key}[/dim]")
+
+    if not printed_any_horizon and not visible_tasks and not tasks:
+        console.print(
+            '\n[dim]Nothing to show. Add a task with: know task add "..."[/dim]'
+        )
+
+
+@task.command(name='finish')
+@click.argument('key')
+@click.pass_context
+def task_finish(ctx, key):
+    """Mark a task or requirement as complete.
+
+    Works on both unassigned task keys (meta.tasks) and requirement keys
+    (delegates to req complete logic).
+
+    Examples:
+        know task finish rotate-api-key
+        know task finish auth-login
+    """
+    from datetime import date
+    from src.requirements import RequirementManager
+
+    graph_data = ctx.obj['graph'].load()
+    tasks = _load_tasks(graph_data)
+
+    if key in tasks:
+        # Unassigned task path
+        _ensure_tasks_section(graph_data)
+        graph_data['meta']['tasks'][key]['status'] = 'complete'
+        graph_data['meta']['tasks'][key]['completed_date'] = date.today().isoformat()
+        ctx.obj['graph'].save_graph(graph_data)
+        console.print(f"[green]✓ Marked task '{key}' as complete[/green]")
+        return
+
+    # Requirement path — reuse RequirementManager.update_status
+    rm = RequirementManager(ctx.obj['graph'])
+    if rm.update_status(key, 'complete'):
+        console.print(f"[green]✓ Marked requirement '{key}' as complete[/green]")
+        return
+
+    # Nothing matched — show close matches
+    all_task_keys = list(tasks.keys())
+    req_keys = list(
+        graph_data.get('entities', {}).get('requirement', {}).keys()
+    )
+    candidates = all_task_keys + req_keys
+    matches = [c for c in candidates if key in c or c in key]
+    console.print(f"[red]✗ Key '{key}' not found in tasks or requirements[/red]")
+    if matches:
+        console.print(f"[dim]  Close matches: {', '.join(matches[:5])}[/dim]")
+    sys.exit(1)
+
+
+@task.command(name='assign')
+@click.argument('key')
+@click.argument('feature_key')
+@click.pass_context
+def task_assign(ctx, key, feature_key):
+    """Promote an unassigned task to a feature requirement.
+
+    Validates the feature exists, creates the requirement (same as req add),
+    carries over description and status, then removes the task entry.
+
+    Examples:
+        know task assign rotate-api-key auth
+        know task assign release-notes feature:docs
+    """
+    from src.requirements import RequirementManager
+
+    graph_data = ctx.obj['graph'].load()
+    tasks = _load_tasks(graph_data)
+
+    if key not in tasks:
+        console.print(f"[red]✗ Task '{key}' not found in meta.tasks[/red]")
+        sys.exit(1)
+
+    # Strip 'feature:' prefix if provided
+    feature_name = feature_key.replace('feature:', '')
+
+    if feature_name not in graph_data.get('entities', {}).get('feature', {}):
+        console.print(f"[red]✗ Feature '{feature_name}' not found[/red]")
+        console.print(f"[dim]  Use 'know list feature' to see available features[/dim]")
+        sys.exit(1)
+
+    task_entry = tasks[key]
+    description = task_entry.get('description', key)
+    initial_status = task_entry.get('status', 'pending')
+
+    rm = RequirementManager(ctx.obj['graph'])
+
+    try:
+        req_id = rm.add_requirement(feature_name, key, description, description)
+    except ValueError as e:
+        console.print(f"[red]✗ {e}[/red]")
+        sys.exit(1)
+
+    # Carry over status if not pending
+    if initial_status != 'pending':
+        rm.update_status(req_id, initial_status)
+
+    # Remove the task entry
+    graph_data = ctx.obj['graph'].load()
+    _ensure_tasks_section(graph_data)
+    graph_data['meta']['tasks'].pop(key, None)
+    ctx.obj['graph'].save_graph(graph_data)
+
+    console.print(f"[green]✓ Promoted task '{key}' to requirement '{req_id}'[/green]")
+    console.print(f"  Linked to: feature:{feature_name}")
+
+
+@task.command(name='rm')
+@click.argument('key')
+@click.option('--yes', '-y', is_flag=True, help='Skip confirmation prompt')
+@click.pass_context
+def task_rm(ctx, key, yes):
+    """Remove an unassigned task.
+
+    Examples:
+        know task rm rotate-api-key
+        know task rm old-task -y
+    """
+    graph_data = ctx.obj['graph'].load()
+    tasks = _load_tasks(graph_data)
+
+    if key not in tasks:
+        console.print(f"[red]✗ Task '{key}' not found in meta.tasks[/red]")
+        sys.exit(1)
+
+    description = tasks[key].get('description', key)
+
+    if not yes:
+        if not click.confirm(f"Remove task '{key}' ({description})?"):
+            console.print("[dim]Aborted[/dim]")
+            return
+
+    _ensure_tasks_section(graph_data)
+    del graph_data['meta']['tasks'][key]
+    ctx.obj['graph'].save_graph(graph_data)
+    console.print(f"[green]✓ Removed task '{key}'[/green]")
+
+
+# =============================================================================
 # OP group (operation-level tracking)
 # =============================================================================
 @cli.group(context_settings=CONTEXT_SETTINGS)
@@ -6572,7 +7008,7 @@ def init(project_dir_arg, project_dir):
                 "version": "1.0.0",
                 "project": {"name": project_path.name},
                 "horizons": {},
-                "concerns": [],
+                "risks": [],
                 "out_of_scope": [],
             },
             "references": {},
@@ -6682,8 +7118,9 @@ def init(project_dir_arg, project_dir):
     console.print(f"\n[bold green]✓ Initialization complete![/bold green]")
     console.print(f"\n[dim]Next steps:[/dim]")
     console.print(f"  • Edit {project_md} to add project context")
-    console.print(f"  • Use /know:add <feature-name> to start a new feature")
-    console.print(f"  • Use /know:list to see all features")
+    console.print(f"  • know add feature <key> '{{\"name\":\"...\",\"description\":\"...\"}}' — add your first feature")
+    console.print(f"  • know check validate — check graph health")
+    console.print(f"  • (inside Claude Code) /know:add, /know:list, /know:plan — guided workflows")
 
 
 # =============================================================================
@@ -6977,7 +7414,12 @@ def serve_cmd(ctx, port, no_open):
     serve(graph_path, port=port, open_browser=not no_open, project_cwd=Path.cwd())
 
 
-# Revision: 1 — add --all-graphs flag to search command
+# Revision: 4 — task command group: add, list, finish, assign, rm; meta.tasks validation in validation.py
 
 if __name__ == '__main__':
-    cli(prog_name='know')
+    try:
+        cli(prog_name='know')
+    except GraphNotInitializedError as e:
+        console.print(f"[red]✗ No know project found ({e} missing)[/red]")
+        console.print("  Initialize first: [bold]know init .[/bold]")
+        sys.exit(1)
