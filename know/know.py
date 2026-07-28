@@ -7123,6 +7123,23 @@ def init(project_dir_arg, project_dir):
     console.print(f"  • (inside Claude Code) /know:add, /know:list, /know:plan — guided workflows")
 
 
+def _resolve_viz_types(ctx, types, from_level, to_level):
+    """Combine explicit --type filters with a --from/--to level range.
+    Returns a tuple of entity-type names or None (no filter). Intersects
+    when both are given. Exits with a clear error on bad level input.
+    """
+    if not from_level and not to_level:
+        return types or None
+    try:
+        level_set = ctx.obj['deps'].level_range(from_level, to_level)
+    except ValueError as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise SystemExit(1)
+    if types:
+        return tuple(set(types) & level_set)
+    return tuple(level_set)
+
+
 # =============================================================================
 # VIZ group - Graph visualization
 # =============================================================================
@@ -7136,11 +7153,13 @@ def viz(ctx):
 @viz.command(name='tree')
 @click.argument('entity', required=False)
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', 'entity_opt', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_tree(ctx, entity, types, depth, refs, entity_opt):
+def viz_tree(ctx, entity, types, from_level, to_level, depth, refs, entity_opt):
     """Render graph as a Rich tree in the terminal
 
     Examples:
@@ -7148,13 +7167,14 @@ def viz_tree(ctx, entity, types, depth, refs, entity_opt):
         know viz tree feature:auth
         know viz tree --type feature --type action
         know viz tree -e feature:auth --depth 2
+        know viz tree --from feature --to component
     """
     from src.visualizers.tree import RichTreeVisualizer
 
     focus = entity or entity_opt
     v = RichTreeVisualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=focus,
         depth=depth,
         include_refs=refs,
@@ -7166,23 +7186,26 @@ def viz_tree(ctx, entity, types, depth, refs, entity_opt):
 @viz.command(name='mermaid')
 @click.option('--output', '-o', default=None, help='Write to file instead of stdout')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_mermaid(ctx, output, types, depth, refs, entity):
+def viz_mermaid(ctx, output, types, from_level, to_level, depth, refs, entity):
     """Generate Mermaid flowchart syntax
 
     Examples:
         know viz mermaid
         know viz mermaid -o graph.mmd
         know viz mermaid --type feature --type action
+        know viz mermaid --from feature --to component
     """
     from src.visualizers.mermaid import MermaidVisualizer
 
     v = MermaidVisualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=entity,
         depth=depth,
         include_refs=refs,
@@ -7202,11 +7225,13 @@ def viz_mermaid(ctx, output, types, depth, refs, entity):
 @click.option('--format', '-f', 'fmt', default='svg',
               type=click.Choice(['svg', 'png', 'pdf']), help='Output format')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_dot(ctx, output, fmt, types, depth, refs, entity):
+def viz_dot(ctx, output, fmt, types, from_level, to_level, depth, refs, entity):
     """Render graph using Graphviz (SVG/PNG/PDF)
 
     Requires: pip install graphviz + system graphviz
@@ -7214,6 +7239,7 @@ def viz_dot(ctx, output, fmt, types, depth, refs, entity):
     Examples:
         know viz dot -o graph -f svg
         know viz dot --entity feature:auth --depth 3
+        know viz dot --from feature --to component
     """
     from src.visualizers.dot import DotVisualizer
 
@@ -7224,7 +7250,7 @@ def viz_dot(ctx, output, fmt, types, depth, refs, entity):
 
     v = DotVisualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=entity,
         depth=depth,
         include_refs=refs,
@@ -7245,11 +7271,13 @@ def viz_dot(ctx, output, fmt, types, depth, refs, entity):
 @click.option('--output', '-o', default='graph.html', help='Output HTML file')
 @click.option('--open', 'open_browser', is_flag=True, help='Open in browser after rendering')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_html(ctx, output, open_browser, types, depth, refs, entity):
+def viz_html(ctx, output, open_browser, types, from_level, to_level, depth, refs, entity):
     """Generate interactive HTML graph using PyVis
 
     Requires: pip install pyvis
@@ -7257,6 +7285,7 @@ def viz_html(ctx, output, open_browser, types, depth, refs, entity):
     Examples:
         know viz html -o graph.html --open
         know viz html --type feature --depth 2
+        know viz html --from feature --to component
     """
     from src.visualizers.html import HtmlVisualizer
 
@@ -7267,7 +7296,7 @@ def viz_html(ctx, output, open_browser, types, depth, refs, entity):
 
     v = HtmlVisualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=entity,
         depth=depth,
         include_refs=refs,
@@ -7285,11 +7314,13 @@ def viz_html(ctx, output, open_browser, types, depth, refs, entity):
 @click.option('--output', '-o', default='graph.html', help='Output HTML file')
 @click.option('--open', 'open_browser', is_flag=True, help='Open in browser after rendering')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_d3(ctx, output, open_browser, types, depth, refs, entity):
+def viz_d3(ctx, output, open_browser, types, from_level, to_level, depth, refs, entity):
     """Generate interactive D3 force-directed graph (standalone HTML)
 
     No Python dependencies required — uses D3.js via CDN.
@@ -7299,12 +7330,13 @@ def viz_d3(ctx, output, open_browser, types, depth, refs, entity):
         know viz d3 -o my-graph.html --open
         know viz d3 --entity feature:auth --depth 3
         know viz d3 --type feature --type action --refs
+        know viz d3 --from feature --to component
     """
     from src.visualizers.d3 import D3Visualizer
 
     v = D3Visualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=entity,
         depth=depth,
         include_refs=refs,
@@ -7322,11 +7354,13 @@ def viz_d3(ctx, output, open_browser, types, depth, refs, entity):
 @click.option('--output', '-o', default='graph-tree.html', help='Output HTML file')
 @click.option('--open', 'open_browser', is_flag=True, help='Open in browser after rendering')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--depth', '-d', type=int, default=None, help='Limit traversal depth')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.option('--entity', '-e', default=None, help='Focus on entity neighborhood')
 @click.pass_context
-def viz_d3_tree(ctx, output, open_browser, types, depth, refs, entity):
+def viz_d3_tree(ctx, output, open_browser, types, from_level, to_level, depth, refs, entity):
     """Generate interactive collapsible D3 tree (standalone HTML)
 
     Click nodes to expand/collapse branches. No Python deps required.
@@ -7335,12 +7369,13 @@ def viz_d3_tree(ctx, output, open_browser, types, depth, refs, entity):
         know viz d3-tree
         know viz d3-tree -o tree.html --open
         know viz d3-tree --entity feature:auth --depth 3
+        know viz d3-tree --from feature --to component
     """
     from src.visualizers.d3_tree import D3TreeVisualizer
 
     v = D3TreeVisualizer(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         entity_focus=entity,
         depth=depth,
         include_refs=refs,
@@ -7356,9 +7391,11 @@ def viz_d3_tree(ctx, output, open_browser, types, depth, refs, entity):
 
 @viz.command(name='fzf')
 @click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
 @click.option('--refs/--no-refs', default=False, help='Include reference nodes')
 @click.pass_context
-def viz_fzf(ctx, types, refs):
+def viz_fzf(ctx, types, from_level, to_level, refs):
     """Fuzzy-pick an entity with fzf and show its details
 
     Requires: pip install iterfzf + fzf binary
@@ -7366,6 +7403,7 @@ def viz_fzf(ctx, types, refs):
     Examples:
         know viz fzf
         know viz fzf --type feature
+        know viz fzf --from feature --to component
     """
     from src.visualizers.fzf import FzfPicker
 
@@ -7382,7 +7420,7 @@ def viz_fzf(ctx, types, refs):
 
     v = FzfPicker(
         ctx.obj['graph'],
-        entity_types=types or None,
+        entity_types=_resolve_viz_types(ctx, types, from_level, to_level),
         include_refs=refs,
     )
     selected = v.run()
@@ -7414,7 +7452,7 @@ def serve_cmd(ctx, port, no_open):
     serve(graph_path, port=port, open_browser=not no_open, project_cwd=Path.cwd())
 
 
-# Revision: 4 — task command group: add, list, finish, assign, rm; meta.tasks validation in validation.py
+# Revision: 5 — viz --from/--to level-range filter across all 7 viz subcommands; DependencyManager.level_range()
 
 if __name__ == '__main__':
     try:

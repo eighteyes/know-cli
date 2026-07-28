@@ -403,3 +403,37 @@ class DependencyManager:
             return True
 
         return False
+
+    def level_range(self, from_level=None, to_level=None):
+        """Return the set of entity types in the inclusive hierarchy band
+        from `from_level` down to `to_level`. Either bound may be None (open end).
+        Raises ValueError if no chain is defined (e.g. code graph) or a level name
+        is unknown.
+        """
+        order = list(self.rules.get('notes', {}).get('chain', []))
+        if not order:
+            raise ValueError(
+                "no level chain defined for this graph "
+                "(level filtering is only available on the spec graph)"
+            )
+
+        # Splice workflow in before action if not already present
+        if 'action' in order and 'workflow' not in order:
+            order.insert(order.index('action'), 'workflow')
+
+        if from_level is not None and from_level not in order:
+            raise ValueError(
+                f"unknown level '{from_level}'; valid levels: {', '.join(order)}"
+            )
+        if to_level is not None and to_level not in order:
+            raise ValueError(
+                f"unknown level '{to_level}'; valid levels: {', '.join(order)}"
+            )
+
+        start = order.index(from_level) if from_level else 0
+        end = order.index(to_level) if to_level else len(order) - 1
+
+        if start > end:
+            raise ValueError("--from level must be at or above --to level in the hierarchy")
+
+        return set(order[start:end + 1])
