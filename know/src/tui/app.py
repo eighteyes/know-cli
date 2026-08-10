@@ -111,8 +111,14 @@ class NavigatorApp(App):
         self.reload_list(select=self.start)
         if self.start and self.index.has(self.start):
             self.current = self.start
+            # Pin it, exactly as goto() does. Without this, NodeList.load posts an
+            # OptionHighlighted that lands after mount and overwrites current with
+            # the rail's first row, so `--entity` was silently discarded whenever
+            # the requested node was not in the rail — every reference without
+            # --refs, and anything outside an active type filter.
+            self._pinned_subject = self.start
         nodes.focus()
-        self.sync()
+        self.sync(subject=self.current)
 
     def on_descendant_focus(self, event) -> None:
         """Repaint the keymap when focus actually lands.
@@ -377,6 +383,13 @@ class NavigatorApp(App):
         self.sync()
 
     def on_option_list_option_highlighted(self, event) -> None:
+        if self._pinned_subject is not None:
+            # A late event from a programmatic repaint, not the user moving the
+            # cursor. The pin is authoritative — otherwise this overwrites
+            # `current` with the rail's row and the navigated-to node is lost,
+            # which is the same defect in a second place.
+            self.sync(subject=self._pinned_subject)
+            return
         if isinstance(event.option_list, NodeList):
             self.current = event.option_list.current
         self.sync()

@@ -606,6 +606,40 @@ async def test_type_filtered_drill_outside_the_filter_shows_the_target(graph_pat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "start,kwargs",
+    [
+        # A reference with --refs off: not in the rail.
+        ("data-model:order", {}),
+        # Outside an active type filter: not in the rail.
+        ("workflow:purchase", {"entity_types": ("feature",)}),
+        # In the rail — the cases that already worked, kept so a fix here cannot
+        # regress them.
+        ("data-model:order", {"include_refs": True}),
+        ("feature:search", {}),
+    ],
+)
+async def test_entity_flag_opens_on_the_requested_node(graph_path, start, kwargs):
+    """`--entity X` must open on X, in the rail or not.
+
+    on_mount had the same defect goto() did: it never pinned the start node, so
+    the OptionHighlighted posted by NodeList.load landed after mount and replaced
+    it with the rail's first row. The flag was accepted and then silently
+    discarded, and the app opened somewhere unrelated with no error.
+    """
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane, NeighbourPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)), start=start, **kwargs)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        assert app.current == start
+        assert app.query_one("#detail", DetailPane).subject == start
+        assert app.query_one("#neighbours", NeighbourPane).anchor == start
+        assert start in pane_text(app, "#header")
+
+
+@pytest.mark.asyncio
 async def test_header_always_names_the_current_node(graph_path):
     """The node id must survive at every width, stats must not.
 
