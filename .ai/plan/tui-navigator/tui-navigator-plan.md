@@ -216,7 +216,8 @@ Fix: **none in shared code.** The navigator gets ordering from
 zero ordered dependencies so the change would look free here and would not be free
 for a user. Out of scope; recorded in the close as `omitted`.
 
-**Decision for the lead — one line, needs a yes or no.** `theme.ENTITY_COLORS`
+**Decision — ANSWERED `add` by the lead, 2026-08-10T20:54:34Z.** Build the
+`theme.py` change as described below. `theme.ENTITY_COLORS`
 (`theme.py:4-24`) has no `workflow` entry, so workflow entities fall through
 `get_color()` to `_reference` and render dim grey — the same as a terminal
 reference. The brief requires the navigator use `theme.py` so a node is the same
@@ -225,8 +226,12 @@ Proposal: add `"workflow": {"fill": "#ede7f6", "stroke": "#4527a0",
 "rich_style": "bold bright_magenta", "text_color": "#000"}` and
 `"workflow": "hexagon"` to `DOT_SHAPES`. This changes `viz tree` and `viz dot`
 output for workflow nodes in any graph that has them — visible, small, reversible.
-Default if the lead says nothing: **make the change**, because shipping a navigator
-that renders a first-class entity type as dim grey is the worse outcome.
+
+The lead chose `add` over `skip` and `separate`, so `theme.py` is in scope and will
+appear in the diff. The adversarial reviewer's rubric item (5) forbids altering what
+existing visualizers emit; this change is the one deliberate exception to that, and
+is recorded here so the reviewer's finding on it, if any, can be read against an
+approved decision rather than treated as drift.
 
 ## 7. Files
 
@@ -247,7 +252,7 @@ Modified:
 
     know/requirements.txt          + textual>=0.80
     know/src/visualizers/base.py   + "record" key on entity and reference nodes
-    know/src/visualizers/theme.py  + workflow entry (pending the section 6 decision)
+    know/src/visualizers/theme.py  + workflow entry — approved `add`, section 6
     know/know.py                   + ~40 lines: the `viz tui` command, modelled on
                                    viz_fzf at 7392-7431. Revision counter at the
                                    bottom (currently "Revision: 5") bumped to 6.
@@ -330,6 +335,8 @@ Confidence of a successful build if approved as written: ~85%.
 
 ## 13. Open item requiring the lead
 
-One, in section 6: the `workflow` colour entry in `theme.py`, which changes existing
-`viz tree` and `viz dot` output. Stated default is to make the change. Everything
-else in this plan is settled.
+**Resolved.** The one open item — the `workflow` colour entry in `theme.py`, section
+6 — was answered `add` on 2026-08-10T20:54:34Z. No open items remain in the plan.
+
+Still outstanding, and not an item this section can close: **confirmation of the plan
+itself**. The obligation reads `[task/spec/open]` and the build has not started.

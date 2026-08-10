@@ -13,7 +13,7 @@ Responsibilities:
 - [x] Verifier plan committed to `.ai/verifier/ob_19fed2b5c8c880a3a/plan.md`
 - [x] Blast radius declared: repo
 - [ ] **Lead confirms the plan. Nothing below this line starts before that.**
-- [ ] Lead answers the `theme.py` workflow-colour item, or the default is taken
+- [x] Lead answered the `theme.py` workflow-colour item: **`add`** (2026-08-10)
 
 ## Dependency and shared code
 
@@ -21,7 +21,9 @@ Responsibilities:
 - [ ] Install into the worktree venv, confirm `import textual` on `venv/bin/python3.14`
 - [ ] `base.py` — carry `record` on entity nodes (73-80) and reference nodes (91-96)
 - [ ] Confirm `viz tree`, `viz mermaid`, `viz dot` output is unchanged after that edit
-- [ ] `theme.py` — add the `workflow` entry, pending the lead's answer
+- [ ] `theme.py` — add the `workflow` entry to ENTITY_COLORS and DOT_SHAPES (approved)
+- [ ] Re-run `viz tree`/`viz dot` on a graph that has a workflow, confirm the colour
+      and hexagon land and that nothing else in the output moved
 
 ## Model layer
 
