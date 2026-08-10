@@ -7,7 +7,7 @@ from the previous check.
 
 ## know viz tui — read-only graph navigator with data-model detail pane
 
-Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `a43dab8`
+Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `151ecc0`
 · session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
 
 These steps need a real terminal. The navigator refuses to start without one, so
@@ -82,6 +82,33 @@ running them through a pipe or from an agent session will not exercise it.
       THEN
           Press `q`.
 
+- [ ] Drilling into a reference works with NO flags, not only with `--refs`
+
+      RUN
+          ./know/know viz tui --entity feature:workflow-branch-entity
+
+      LOOK AT
+          No `--refs` here, so references are absent from the NODES rail — this is
+          the default invocation. Press Tab twice to reach NEIGHBOURS, then `j`
+          twice, then Enter. Read the header and the DETAIL pane.
+
+      PASS
+          The header reads `know · know-cli · 64/179 nodes` followed by
+          `configuration:workflow-config`, and DETAIL shows
+          `configuration:workflow-config`, `REFERENCE`, and its description
+          beginning `Dependency rules configuration for workflow entity type`. The
+          NODES rail still lists features, which is correct — the reference is not
+          in the filter view.
+
+      FAIL
+          DETAIL still showing `feature:workflow-branch-entity` while the header
+          names the reference. That is the two panes disagreeing about where you
+          are, and it made every drill into a reference useless under default
+          flags while the test suite stayed green.
+
+      THEN
+          Press `q`.
+
 - [ ] The type-filter checklist can actually be applied
 
       RUN
@@ -132,19 +159,24 @@ running them through a pipe or from an agent session will not exercise it.
           ./know/know viz tui --entity feature:spec-dashboard --refs
 
       LOOK AT
-          Press Tab — focus moves to NEIGHBOURS, whose border turns heavy and
-          accented. Press `j` twice, then Enter. Read the header. Then press
-          Backspace and read the header again.
+          Press Tab twice — focus steps NODES, DETAIL, NEIGHBOURS, and NEIGHBOURS
+          takes the heavy accented border. Press `j` twice, then Enter. Read the
+          header. Then press Backspace and read the header again.
 
       PASS
-          After Enter the header ends with the neighbour you had highlighted, and
-          DETAIL shows that node. After Backspace the header ends
-          `feature:spec-dashboard` again.
+          After Enter the header reads
+          `know   acceptance-criterion:dashboard-validation` and DETAIL shows that
+          node. The node-count statistics disappear from the header here — that is
+          deliberate: this id is long enough that both will not fit in 80 columns,
+          and the id takes precedence. After Backspace the header returns to
+          `know · know-cli · 179/179 nodes · refs   feature:spec-dashboard`.
 
       FAIL
-          Pressing `j` in the NEIGHBOURS pane moving nothing, or the highlight
-          sitting on the `USES ▸` header row rather than on a node. Both mean the
-          pane is being rebuilt underneath the cursor.
+          After Enter, a header reading `know · know-cli · 179/179 nodes · refs`
+          with no node id after it — the id ellipsized off the right edge, so the
+          header stops saying where you are exactly when you have moved. Also
+          failing: `j` in the NEIGHBOURS pane moving nothing, or the highlight
+          sitting on the `USES ▸` header row rather than on a node.
 
       THEN
           Press `q`.

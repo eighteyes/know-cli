@@ -606,6 +606,42 @@ async def test_type_filtered_drill_outside_the_filter_shows_the_target(graph_pat
 
 
 @pytest.mark.asyncio
+async def test_header_always_names_the_current_node(graph_path):
+    """The node id must survive at every width, stats must not.
+
+    At 80 columns with a long id the header overflowed and the id — not the
+    statistics — was what got ellipsized away, so the header stopped saying
+    where you were at exactly the moment you had navigated somewhere.
+    """
+    from src.tui.app import NavigatorApp
+
+    long_id = "acceptance-criterion:a-deliberately-long-reference-key-here"
+    graph = json.loads(graph_path.read_text())
+    graph["references"]["acceptance-criterion"][long_id.split(":", 1)[1]] = {
+        "description": "Long-keyed criterion."
+    }
+    graph["graph"]["feature:checkout"]["depends_on"].append(long_id)
+    graph_path.write_text(json.dumps(graph))
+
+    for width in (60, 80, 120):
+        app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+        async with app.run_test(size=(width, 24)) as pilot:
+            app.goto(long_id)
+            await pilot.pause()
+            header = pane_text(app, "#header")
+
+            if width >= 80:
+                assert long_id in header, f"id lost from header at {width} columns"
+            else:
+                # A 59-character id cannot fit in 60 columns beside anything. It
+                # must still be identifiable rather than absent — the header gives
+                # the whole line to it and lets Textual ellipsize the tail.
+                assert "acceptance-criterion:a-deliberately" in header, (
+                    f"id not identifiable in header at {width} columns: {header!r}"
+                )
+
+
+@pytest.mark.asyncio
 async def test_app_toggles_references_in_the_node_list(graph_path):
     from src.tui.app import NavigatorApp
 

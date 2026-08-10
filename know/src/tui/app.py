@@ -225,26 +225,38 @@ class NavigatorApp(App):
         the id was pushed off the right edge, which is the exact loss narrow mode
         exists to prevent. Narrow therefore drops the stats, not the id.
         """
-        text = Text(no_wrap=True, overflow="ellipsis")
-        narrow = self.size.width < 80
-
-        if narrow:
-            text.append("know", style="bold")
-            if anchor:
-                text.append("  " + anchor)
-            self.query_one("#header", Static).update(text)
-            return
-
-        shown = len(self.visible_ids())
-        text.append("know", style="bold")
-        text.append(f" · {self.index.graph_name or 'graph'}", style="dim")
-        text.append(f" · {shown}/{len(self.index.nodes)} nodes", style="dim")
+        stats = f" · {self.index.graph_name or 'graph'}"
+        stats += f" · {len(self.visible_ids())}/{len(self.index.nodes)} nodes"
         if self.active_types:
-            text.append(f" · filter {len(self.active_types)} types", style="dim")
+            stats += f" · filter {len(self.active_types)} types"
         if self.include_refs:
-            text.append(" · refs", style="dim")
-        if anchor:
-            text.append("   " + anchor)
+            stats += " · refs"
+
+        identity = f"   {anchor}" if anchor else ""
+
+        # The id wins. It is measured against the real width and the stats are
+        # dropped whenever both will not fit — narrow terminals, but also an 80
+        # column terminal with a long node id, where the id was being ellipsized
+        # off the right edge and the header silently stopped saying where you
+        # were. Losing the id is the one thing this line must never do.
+        width = self.size.width
+        text = Text(no_wrap=True, overflow="ellipsis")
+
+        if len("know") + len(stats) + len(identity) <= width:
+            text.append("know", style="bold")
+            text.append(stats, style="dim")
+            text.append(identity)
+        elif len("know") + len(identity) <= width:
+            text.append("know", style="bold")
+            text.append(identity)
+        elif anchor:
+            # Not even the brand fits beside the id. The whole line goes to the
+            # id, ellipsized by Text if it is still too long — a truncated id
+            # still tells you where you are; no id at all does not.
+            text.append(anchor)
+        else:
+            text.append("know", style="bold")
+
         self.query_one("#header", Static).update(text)
 
     #: The keymap line is the only discoverability surface that is always on
