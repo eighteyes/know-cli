@@ -1,0 +1,201 @@
+# Human review steps
+
+Each check starts cold at a shell prompt in the repository root. Nothing carries over
+from the previous check.
+
+---
+
+## know viz tui — read-only graph navigator with data-model detail pane
+
+Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `8462e76`
+· session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
+
+These steps need a real terminal. The navigator refuses to start without one, so
+running them through a pipe or from an agent session will not exercise it.
+
+- [ ] The navigator opens with three panes and one node per line
+
+      RUN
+          ./know/know viz tui --refs
+
+      LOOK AT
+          The whole screen, at a terminal 80 columns wide or wider.
+
+      PASS
+          A header line reading `know · know-cli · 179/179 nodes · refs`, then a
+          NODES rail on the left, DETAIL top-right, NEIGHBOURS bottom-right, and a
+          bottom line starting `NODES  jk`. Every row in the NODES rail is a single
+          line — long names end in `…`, e.g. `feature   Codemap to Code-…`.
+
+      FAIL
+          A node name spilling onto a second line, so one node occupies two rows.
+          That is the wrap bug, and it makes the rail unreadable rather than merely
+          ugly.
+
+      THEN
+          Press `q` to quit. The shell prompt returns with no leftover screen.
+
+- [ ] A data-model reference renders its full schema, not a truncated row
+
+      RUN
+          ./know/know viz tui --refs
+
+      LOOK AT
+          Press `/`, type `parsed`, press Enter. Then read the DETAIL pane.
+
+      PASS
+          The header ends `data-model:parsed-graph`, and DETAIL shows
+          `data-model:parsed-graph`, the word `REFERENCE`, then the description
+          wrapped across several lines beginning `Typed entity map keyed by full ID
+          (e.g. feature:foo).` and running on through `Reverse dependency index
+          (used_by).`
+
+      FAIL
+          The description appearing as one clipped line ending in `…`, or the pane
+          showing only the node id with `no description`. Either means the reference
+          payload is being dropped before it reaches the pane.
+
+      THEN
+          Press `q`.
+
+- [ ] Drilling into a neighbour moves there, and backspace returns
+
+      RUN
+          ./know/know viz tui --entity feature:spec-dashboard --refs
+
+      LOOK AT
+          Press Tab — focus moves to NEIGHBOURS, whose border turns heavy and
+          accented. Press `j` twice, then Enter. Read the header. Then press
+          Backspace and read the header again.
+
+      PASS
+          After Enter the header ends with the neighbour you had highlighted, and
+          DETAIL shows that node. After Backspace the header ends
+          `feature:spec-dashboard` again.
+
+      FAIL
+          Pressing `j` in the NEIGHBOURS pane moving nothing, or the highlight
+          sitting on the `USES ▸` header row rather than on a node. Both mean the
+          pane is being rebuilt underneath the cursor.
+
+      THEN
+          Press `q`.
+
+- [ ] The navigator never writes to the graph
+
+      RUN
+          shasum -a256 .ai/know/spec-graph.json
+
+      LOOK AT
+          Note the hash. Then run `./know/know viz tui --refs`, press
+          `j j j`, Tab, Enter, `r`, `q`. Then run the shasum command again.
+
+      PASS
+          The two hashes are identical. On this tree that is
+          `4e3587b1933d7f2097221e66f5828fd9ba750209beb4e1f6fec34fe80e0ee317`, though
+          only equality between the two runs matters.
+
+      FAIL
+          Any difference. The navigator is specified read-only and has no mutation
+          path; a changed hash means one exists.
+
+- [ ] It refuses to run without a terminal, instead of emitting escape codes
+
+      RUN
+          ./know/know viz tui | cat
+
+      LOOK AT
+          The output, and the exit code via `echo $?` on the next line.
+
+      PASS
+          Two lines — `✗ 'viz tui' needs an interactive terminal.` and a dim hint
+          suggesting `know viz tree` — and nothing else. No bracket sequences, no
+          box-drawing characters.
+
+      FAIL
+          Escape sequences or partial box-drawing in the piped output, or the
+          command hanging and needing Ctrl-C.
+
+- [ ] Below 80 columns the layout drops the right column but keeps your position
+
+      RUN
+          tmux new-session -d -s narrowcheck -x 60 -y 20 -c "$PWD" && tmux send-keys -t narrowcheck "./know/know viz tui --type feature" Enter && sleep 10 && tmux capture-pane -t narrowcheck -p | head -3
+
+      LOOK AT
+          The first line of the captured output.
+
+      PASS
+          `know  feature:args-injection` — the node id is present and the
+          node-count statistics have been dropped to make room for it. Below it,
+          the NODES rail spans the full 60 columns and no DETAIL pane is drawn.
+
+      FAIL
+          A first line reading `know · know-cli · 29/179 nodes · filter 1 types`
+          with the node id cut off the right edge. Narrow mode exists to preserve
+          the one thing that line would then be losing.
+
+      THEN
+          tmux kill-session -t narrowcheck
+
+- [ ] Colour is off under NO_COLOR and the layout still reads
+
+      RUN
+          tmux new-session -d -s colourcheck -x 80 -y 24 -c "$PWD" && tmux send-keys -t colourcheck "NO_COLOR=1 LANG=C ./know/know viz tui --type feature" Enter && sleep 10 && tmux capture-pane -t colourcheck -p | head -6
+
+      LOOK AT
+          The captured rows.
+
+      PASS
+          The header reads
+          `know · know-cli · 29/179 nodes · filter 1 types   feature:args-injection`
+          and the rail lists features one per line, e.g.
+          `feature   $ARGUMENTS in Sl…`. The box-drawing borders are intact.
+
+      FAIL
+          Missing borders, or rows collapsing into each other.
+
+      THEN
+          tmux kill-session -t colourcheck
+
+- [ ] Workflow entities are no longer rendered as if they were references
+
+      RUN
+          ./know/know viz tui --type workflow
+
+      LOOK AT
+          This repository's own graph contains no workflow entities, so the rail
+          will be empty — that is expected and is not the check. The check is the
+          colour change this task made to the shared theme, which is visible in any
+          graph that does have workflows.
+
+      PASS
+          The command starts. The header reads
+          `know · know-cli · 0/179 nodes · filter 1 types`, the NODES rail is empty,
+          and DETAIL reads `no selection`. In a graph that does contain workflows, a
+          workflow row renders bold magenta rather than dim grey, and `viz dot`
+          draws it as a hexagon instead of a box.
+
+      FAIL
+          The command erroring rather than showing an empty list.
+
+      THEN
+          Press `q`.
+
+### Decisions needing you
+
+- **`--from`/`--to` has no separate in-TUI control.** A level range resolves to a
+  set of entity types, so it seeds the `t` checklist instead of getting a second
+  control that could disagree with it. If you want the range adjustable live, as a
+  range rather than as types, that is a follow-up.
+
+- **The NEIGHBOURS pane ignores the type filter.** The NODES rail respects
+  `--type`/`--from`/`--to`; the neighbour pane always shows the complete one-hop
+  neighbourhood. The reasoning is that hiding a real dependency behind a list filter
+  misreports the graph, and that `--type feature` plus a data-model detail pane
+  cannot both work otherwise. Say if you would rather it filtered.
+
+- **`know check validate` fails on `main`**, with 23 invalid dependencies predating
+  this task — for example `component:chat-panel → component:graph-parser`, where
+  `component` may only depend on `operation`. This task neither caused nor fixed
+  them, and the verifier pins the count rather than requiring zero. Worth its own
+  obligation.
