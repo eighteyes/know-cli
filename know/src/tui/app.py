@@ -1,0 +1,302 @@
+"""
+Name: app.py
+One line: The know graph navigator — a read-only, keyboard-driven Textual app.
+
+Responsibilities:
+- Compose the node rail, detail pane and neighbour pane, and keep them in step
+- Own navigation: focus cycling, the back stack, and jumping to a node
+- Own the live filters (entity type, references) and the three overlays
+- Refuse to mutate the graph under any keystroke
+"""
+
+from pathlib import Path
+from typing import List, Optional, Sequence
+
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Static
+
+from .model import GraphIndex
+from .widgets import (
+    DetailPane,
+    HelpOverlay,
+    JumpOverlay,
+    NeighbourPane,
+    NodeList,
+    TypeFilterOverlay,
+)
+
+
+class NavigatorApp(App):
+    """Read-only navigator over a know graph.
+
+    Stance is operator dashboard: dense, three panes, no decorative whitespace.
+    Blocked at an 80x24 floor; below 80 columns the right column is hidden and the
+    node rail takes the full width, with the current node named in the header so
+    nothing disappears silently.
+    """
+
+    CSS_PATH = str(Path(__file__).with_name("navigator.tcss"))
+    TITLE = "know navigator"
+
+    BINDINGS = [
+        Binding("q", "quit", "quit", show=True),
+        Binding("escape", "quit", "quit", show=False),
+        Binding("tab", "cycle_focus", "focus", show=False, priority=True),
+        # NOT priority. A priority binding on the App is checked before the focused
+        # widget, so `enter` never reached the jump overlay's Input and the overlay
+        # could not be submitted — the next keystroke was typed into the query
+        # instead. Enter arrives here via OptionList's own select -> OptionSelected.
+        Binding("enter", "enter_node", "open", show=False),
+        Binding("backspace", "go_back", "back", show=False),
+        Binding("slash", "jump", "jump", show=False),
+        Binding("t", "filter_types", "types", show=False),
+        Binding("r", "toggle_refs", "refs", show=False),
+        Binding("question_mark", "help", "help", show=False),
+        Binding("g", "go_top", "top", show=False),
+        Binding("G", "go_bottom", "bottom", show=False),
+        Binding("j", "cursor_down", "down", show=False),
+        Binding("k", "cursor_up", "up", show=False),
+    ]
+
+    def __init__(self, graph_manager, entity_types: Optional[Sequence[str]] = None,
+                 include_refs: bool = False, start: Optional[str] = None):
+        super().__init__()
+        self.index = GraphIndex(graph_manager)
+        self.active_types: Optional[List[str]] = list(entity_types) if entity_types else None
+        self.include_refs = include_refs
+        self.start = start
+        self.back_stack: List[str] = []
+        self.current: Optional[str] = None
+
+    # -- composition ----------------------------------------------------------
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="header")
+        with Horizontal(id="body"):
+            yield NodeList(id="nodes")
+            with Vertical(id="right"):
+                yield DetailPane(id="detail")
+                yield NeighbourPane(id="neighbours")
+        yield Static(id="keymap")
+
+    def on_mount(self) -> None:
+        nodes = self.query_one("#nodes", NodeList)
+        nodes.border_title = "NODES"
+        self.query_one("#detail", DetailPane).border_title = "DETAIL"
+        self.query_one("#neighbours", NeighbourPane).border_title = "NEIGHBOURS"
+
+        self.reload_list(select=self.start)
+        if self.start and self.index.has(self.start):
+            self.current = self.start
+        nodes.focus()
+        self.sync()
+
+    def on_resize(self, event) -> None:
+        """Drop the right column below the 80-column floor rather than squeeze it.
+
+        The header keeps naming the current node, so nothing disappears without a
+        trace — reflow, never silent truncation.
+
+        Rows carry a width budget baked in at load time, so a resize that changes
+        that budget needs a rebuild or the names stay ellipsized to the old width.
+        Rebuild only when the budget actually moved; cursors are restored by index.
+        """
+        self.query_one("#body").set_class(event.size.width < 80, "narrow")
+        self.paint_keymap()
+        self.paint_header(self.current)
+        self.call_after_refresh(self._rebuild_for_width)
+
+    def _rebuild_for_width(self) -> None:
+        nodes = self.query_one("#nodes", NodeList)
+        if nodes.content_width() != nodes.row_width:
+            keep = nodes.highlighted
+            nodes.load(self.index, self.visible_ids(), select=self.current)
+            if keep is not None and nodes.option_count:
+                nodes.highlighted = min(keep, nodes.option_count - 1)
+
+        neighbours = self.query_one("#neighbours", NeighbourPane)
+        if neighbours.anchor and neighbours.content_width() != neighbours.row_width:
+            keep = neighbours.highlighted
+            neighbours.load(self.index, neighbours.anchor)
+            if keep is not None and neighbours.option_count:
+                neighbours.highlighted = min(keep, neighbours.option_count - 1)
+
+    # -- state ----------------------------------------------------------------
+
+    def visible_ids(self) -> List[str]:
+        return self.index.visible(self.active_types, self.include_refs)
+
+    def reload_list(self, select: Optional[str] = None) -> None:
+        ids = self.visible_ids()
+        self.query_one("#nodes", NodeList).load(self.index, ids, select=select)
+        if select and select in ids:
+            self.current = select
+        elif ids:
+            self.current = self.query_one("#nodes", NodeList).current
+
+    def sync(self) -> None:
+        """Repaint the detail and neighbour panes for the focused selection."""
+        neighbours = self.query_one("#neighbours", NeighbourPane)
+
+        # Reload the neighbour pane ONLY when the anchor node changes. Rebuilding
+        # it on every keystroke clears its options and drops the cursor, which
+        # makes the pane impossible to navigate — the first version did exactly
+        # that and `j` appeared to do nothing.
+        anchor = self.current
+        if anchor and getattr(neighbours, "anchor", None) != anchor:
+            neighbours.load(self.index, anchor)
+
+        focused = self.focused
+        if isinstance(focused, NeighbourPane) and focused.current:
+            subject = focused.current
+        else:
+            subject = self.query_one("#nodes", NodeList).current or self.current
+
+        self.query_one("#detail", DetailPane).show(self.index, subject)
+        self.paint_header(anchor or subject)
+        self.paint_keymap()
+
+    def paint_header(self, anchor: Optional[str]) -> None:
+        """Header line. The current node id outranks the counts.
+
+        Below the 80-column floor the DETAIL pane is gone, so this line is the only
+        thing naming where you are — and the full form does not fit: at 60 columns
+        the id was pushed off the right edge, which is the exact loss narrow mode
+        exists to prevent. Narrow therefore drops the stats, not the id.
+        """
+        text = Text(no_wrap=True, overflow="ellipsis")
+        narrow = self.size.width < 80
+
+        if narrow:
+            text.append("know", style="bold")
+            if anchor:
+                text.append("  " + anchor)
+            self.query_one("#header", Static).update(text)
+            return
+
+        shown = len(self.visible_ids())
+        text.append("know", style="bold")
+        text.append(f" · {self.index.graph_name or 'graph'}", style="dim")
+        text.append(f" · {shown}/{len(self.index.nodes)} nodes", style="dim")
+        if self.active_types:
+            text.append(f" · filter {len(self.active_types)} types", style="dim")
+        if self.include_refs:
+            text.append(" · refs", style="dim")
+        if anchor:
+            text.append("   " + anchor)
+        self.query_one("#header", Static).update(text)
+
+    #: The keymap line is the only discoverability surface that is always on
+    #: screen, so it must never be the thing that gets truncated. The long form
+    #: does not fit beside the pane name at the 80-column floor — measured, it
+    #: lost "quit" off the right edge — so it is swapped for a short form below
+    #: 100 columns rather than clipped.
+    KEYMAP_FULL = "  jk nav  ⏎ open  ⌫ back  ⇥ focus  / jump  t types  r refs  ? help  q quit"
+    KEYMAP_SHORT = "  jk ⏎ ⌫ ⇥  / jump  t types  r refs  ? help  q quit"
+
+    def paint_keymap(self) -> None:
+        where = "NEIGHBOURS" if isinstance(self.focused, NeighbourPane) else "NODES"
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(where, style="bold")
+        wide = self.size.width >= 100
+        text.append(self.KEYMAP_FULL if wide else self.KEYMAP_SHORT, style="dim")
+        self.query_one("#keymap", Static).update(text)
+
+    # -- navigation -----------------------------------------------------------
+
+    def goto(self, node_id: Optional[str], push: bool = True) -> None:
+        if not node_id or not self.index.has(node_id):
+            if not node_id:
+                return
+        if push and self.current and self.current != node_id:
+            self.back_stack.append(self.current)
+        self.current = node_id
+
+        ids = self.visible_ids()
+        if node_id in ids:
+            self.query_one("#nodes", NodeList).load(self.index, ids, select=node_id)
+        self.query_one("#nodes", NodeList).focus()
+        self.sync()
+
+    def action_enter_node(self) -> None:
+        focused = self.focused
+        if isinstance(focused, NeighbourPane):
+            target = focused.current
+        else:
+            target = self.query_one("#nodes", NodeList).current
+        if target:
+            self.goto(target)
+
+    def action_go_back(self) -> None:
+        if self.back_stack:
+            self.goto(self.back_stack.pop(), push=False)
+
+    def action_cycle_focus(self) -> None:
+        # Tab stays a priority binding so it cannot be swallowed by a pane, which
+        # means it must decline to act while an overlay owns the screen.
+        if len(self.screen_stack) > 1:
+            return
+        if isinstance(self.focused, NodeList):
+            self.query_one("#neighbours", NeighbourPane).focus()
+        else:
+            self.query_one("#nodes", NodeList).focus()
+        self.sync()
+
+    def action_cursor_down(self) -> None:
+        self._cursor("action_cursor_down")
+
+    def action_cursor_up(self) -> None:
+        self._cursor("action_cursor_up")
+
+    def action_go_top(self) -> None:
+        self._cursor("action_first")
+
+    def action_go_bottom(self) -> None:
+        self._cursor("action_last")
+
+    def _cursor(self, action: str) -> None:
+        target = self.focused
+        if not isinstance(target, (NodeList, NeighbourPane)):
+            target = self.query_one("#nodes", NodeList)
+        getattr(target, action)()
+        self.sync()
+
+    def on_option_list_option_highlighted(self, event) -> None:
+        if isinstance(event.option_list, NodeList):
+            self.current = event.option_list.current
+        self.sync()
+
+    def on_option_list_option_selected(self, event) -> None:
+        self.action_enter_node()
+
+    # -- filters and overlays -------------------------------------------------
+
+    def action_toggle_refs(self) -> None:
+        self.include_refs = not self.include_refs
+        self.reload_list(select=self.current)
+        self.sync()
+
+    def action_filter_types(self) -> None:
+        active = self.active_types or self.index.all_types()
+
+        def applied(chosen):
+            if chosen is None:
+                return
+            self.active_types = list(chosen) if chosen else None
+            self.reload_list(select=self.current)
+            self.sync()
+
+        self.push_screen(TypeFilterOverlay(self.index.all_types(), active), applied)
+
+    def action_jump(self) -> None:
+        def jumped(node_id):
+            if node_id:
+                self.goto(node_id)
+
+        self.push_screen(JumpOverlay(self.index, sorted(self.index.nodes)), jumped)
+
+    def action_help(self) -> None:
+        self.push_screen(HelpOverlay())

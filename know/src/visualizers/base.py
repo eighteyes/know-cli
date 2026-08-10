@@ -77,6 +77,10 @@ class BaseVisualizer(ABC):
                         "is_ref": False,
                         "phase": phase_info.get("phase", ""),
                         "status": phase_info.get("status", ""),
+                        # Full source record. Additive: consumers that do not know
+                        # about it are unaffected. The TUI navigator reads it to
+                        # render fields this flat shape does not carry.
+                        "record": edata if isinstance(edata, dict) else {},
                     }
 
         # Collect reference nodes
@@ -91,8 +95,13 @@ class BaseVisualizer(ABC):
                         nodes[rid] = {
                             "type": rtype,
                             "name": label,
+                            # Deliberately left empty: several visualizers surface
+                            # `description` as a tooltip, and populating it here
+                            # would change their output. The payload travels in
+                            # `record` instead, which nothing else reads.
                             "description": "",
                             "is_ref": True,
+                            "record": rdata if isinstance(rdata, dict) else {},
                         }
 
         # Collect edges (only between included nodes)
