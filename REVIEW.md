@@ -7,7 +7,7 @@ from the previous check.
 
 ## know viz tui — read-only graph navigator with data-model detail pane
 
-Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `8462e76`
+Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `a43dab8`
 · session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
 
 These steps need a real terminal. The navigator refuses to start without one, so
@@ -54,6 +54,28 @@ running them through a pipe or from an agent session will not exercise it.
           The description appearing as one clipped line ending in `…`, or the pane
           showing only the node id with `no description`. Either means the reference
           payload is being dropped before it reaches the pane.
+
+      THEN
+          Press `q`.
+
+- [ ] A list-shaped reference shows its entries, not "no description"
+
+      RUN
+          ./know/know viz tui --refs
+
+      LOOK AT
+          Press `/`, type `dashboard-impl`, press Enter. Then read the DETAIL pane.
+          Every `implementation:*` reference in this graph is a bare JSON list
+          rather than an object — 29 of the 115 references here.
+
+      PASS
+          DETAIL reads `implementation:spec-dashboard-impl`, then `REFERENCE`, then
+          `1 entry`, then an indented `graph-link:src.server`.
+
+      FAIL
+          `no description` under `REFERENCE`, with no entry listed. That was the
+          original behaviour: a quarter of this graph's references rendered empty
+          because a non-object payload was being discarded during extraction.
 
       THEN
           Press `q`.
@@ -150,9 +172,14 @@ running them through a pipe or from an agent session will not exercise it.
           `know · know-cli · 29/179 nodes · filter 1 types   feature:args-injection`
           and the rail lists features one per line, e.g.
           `feature   $ARGUMENTS in Sl…`. The box-drawing borders are intact.
+          The selected row carries a `▌` in its gutter — here
+          `┃ ▌feature   $ARGUMENTS in Sl…` — so selection stays legible with no
+          colour to rely on. A `grep -c '▌'` over the capture returns 2: one for
+          the selected row in each of the two list panes.
 
       FAIL
-          Missing borders, or rows collapsing into each other.
+          Missing borders, rows collapsing into each other, or no `▌` anywhere,
+          which would leave selection signalled only by a grey tint.
 
       THEN
           tmux kill-session -t colourcheck
@@ -182,6 +209,21 @@ running them through a pipe or from an agent session will not exercise it.
           Press `q`.
 
 ### Decisions needing you
+
+- **`--depth` is not implemented, and `-e/--entity` means something different
+  here.** In `viz tree` the flags mean "focus a subgraph" and "limit traversal
+  depth"; in `viz tui`, `--entity` means "start the cursor here" and there is no
+  `--depth`, because navigation is one hop at a time and a depth limit has nothing
+  to bound. Same flag name, different semantics, and one flag from the family
+  missing. Say if you would rather `--depth` seeded a bounded neighbourhood view.
+
+- **`--type data-model` alone shows nothing; it needs `--refs` as well.** This
+  matches `viz tree --type data-model`, which also shows nothing, because the
+  shared extraction gates references on `--refs` before applying the type filter.
+  The navigator originally did the friendlier thing and showed the references —
+  that was a divergence from the rest of `viz`, and the brief pinned parity, so it
+  was removed. The friendlier behaviour would be a change to
+  `BaseVisualizer.extract()` affecting every visualizer at once.
 
 - **`--from`/`--to` has no separate in-TUI control.** A level range resolves to a
   set of entity types, so it seeds the `t` checklist instead of getting a second
