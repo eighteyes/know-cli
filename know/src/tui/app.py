@@ -15,7 +15,7 @@ from typing import List, Optional, Sequence
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Static
 
 from .model import GraphIndex
@@ -78,14 +78,23 @@ class NavigatorApp(App):
         with Horizontal(id="body"):
             yield NodeList(id="nodes")
             with Vertical(id="right"):
-                yield DetailPane(id="detail")
+                # DetailPane is a Static, which is NOT a scrollable container —
+                # `overflow-y: auto` on it does nothing. At the 80x24 floor the
+                # pane is 42x9 and 70 of this repo's 179 nodes overflow it,
+                # including the data-model the feature exists to show, with no
+                # scrollbar and no way to reach the rest. The scroll container is
+                # what makes the pane's content actually readable.
+                with VerticalScroll(id="detail-scroll"):
+                    yield DetailPane(id="detail")
                 yield NeighbourPane(id="neighbours")
         yield Static(id="keymap")
 
     def on_mount(self) -> None:
         nodes = self.query_one("#nodes", NodeList)
         nodes.border_title = "NODES"
-        self.query_one("#detail", DetailPane).border_title = "DETAIL"
+        # The title belongs to whatever draws the border, which is now the scroll
+        # container rather than the Static inside it.
+        self.query_one("#detail-scroll").border_title = "DETAIL"
         self.query_one("#neighbours", NeighbourPane).border_title = "NEIGHBOURS"
 
         self.reload_list(select=self.start)
@@ -93,6 +102,16 @@ class NavigatorApp(App):
             self.current = self.start
         nodes.focus()
         self.sync()
+
+    def on_descendant_focus(self, event) -> None:
+        """Repaint the keymap when focus actually lands.
+
+        `action_cycle_focus` calls `focus()` and then `sync()`, but focus has not
+        settled by the time sync reads `self.focused`, so the keymap kept naming
+        the pane you had just left. Driving it off the focus event removes the
+        ordering assumption entirely.
+        """
+        self.paint_keymap()
 
     def on_resize(self, event) -> None:
         """Drop the right column below the 80-column floor rather than squeeze it.
@@ -155,7 +174,12 @@ class NavigatorApp(App):
         else:
             subject = self.query_one("#nodes", NodeList).current or self.current
 
-        self.query_one("#detail", DetailPane).show(self.index, subject)
+        detail = self.query_one("#detail", DetailPane)
+        if detail.subject != subject:
+            detail.show(self.index, subject)
+            # A new record starts at its top; otherwise the previous node's scroll
+            # offset silently hides the beginning of this one.
+            self.query_one("#detail-scroll").scroll_home(animate=False)
         self.paint_header(anchor or subject)
         self.paint_keymap()
 
@@ -197,8 +221,18 @@ class NavigatorApp(App):
     KEYMAP_FULL = "  jk nav  ⏎ open  ⌫ back  ⇥ focus  / jump  t types  r refs  ? help  q quit"
     KEYMAP_SHORT = "  jk ⏎ ⌫ ⇥  / jump  t types  r refs  ? help  q quit"
 
+    def focused_pane_name(self) -> str:
+        if isinstance(self.focused, NeighbourPane):
+            return "NEIGHBOURS"
+        scroll = self.query_one("#detail-scroll")
+        if self.focused is scroll or (
+            self.focused is not None and scroll in getattr(self.focused, "ancestors", [])
+        ):
+            return "DETAIL"
+        return "NODES"
+
     def paint_keymap(self) -> None:
-        where = "NEIGHBOURS" if isinstance(self.focused, NeighbourPane) else "NODES"
+        where = self.focused_pane_name()
         text = Text(no_wrap=True, overflow="ellipsis")
         text.append(where, style="bold")
         wide = self.size.width >= 100
@@ -234,15 +268,24 @@ class NavigatorApp(App):
         if self.back_stack:
             self.goto(self.back_stack.pop(), push=False)
 
+    #: Tab order. DETAIL is in the cycle because it scrolls: in a keyboard-only
+    #: app, a pane whose content overflows and which nothing can focus is content
+    #: the user cannot reach.
+    FOCUS_ORDER = ("#nodes", "#detail-scroll", "#neighbours")
+
     def action_cycle_focus(self) -> None:
         # Tab stays a priority binding so it cannot be swallowed by a pane, which
         # means it must decline to act while an overlay owns the screen.
         if len(self.screen_stack) > 1:
             return
-        if isinstance(self.focused, NodeList):
-            self.query_one("#neighbours", NeighbourPane).focus()
-        else:
-            self.query_one("#nodes", NodeList).focus()
+
+        current = 0
+        for position, selector in enumerate(self.FOCUS_ORDER):
+            node = self.query_one(selector)
+            if node is self.focused or node in getattr(self.focused, "ancestors", []):
+                current = position
+                break
+        self.query_one(self.FOCUS_ORDER[(current + 1) % len(self.FOCUS_ORDER)]).focus()
         self.sync()
 
     def action_cursor_down(self) -> None:
@@ -257,8 +300,22 @@ class NavigatorApp(App):
     def action_go_bottom(self) -> None:
         self._cursor("action_last")
 
+    #: OptionList cursor action -> the equivalent on a scroll container.
+    _SCROLL_EQUIVALENT = {
+        "action_cursor_down": "action_scroll_down",
+        "action_cursor_up": "action_scroll_up",
+        "action_first": "action_scroll_home",
+        "action_last": "action_scroll_end",
+    }
+
     def _cursor(self, action: str) -> None:
         target = self.focused
+        scroll = self.query_one("#detail-scroll")
+        if target is scroll or (target is not None and scroll in getattr(target, "ancestors", [])):
+            # j/k scroll the detail pane when it has focus, so the same keys mean
+            # the same thing in every pane.
+            getattr(scroll, self._SCROLL_EQUIVALENT[action])()
+            return
         if not isinstance(target, (NodeList, NeighbourPane)):
             target = self.query_one("#nodes", NodeList)
         getattr(target, action)()

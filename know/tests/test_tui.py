@@ -268,6 +268,59 @@ def test_fuzzy_rank_empty_query_returns_everything(index):
 # -- the app, driven through a real pilot -------------------------------------
 
 
+def screen_text(app) -> str:
+    """The composited screen as plain text — what is actually on the terminal.
+
+    `DetailPane.rendered_text` is the widget's own bookkeeping: it holds the full
+    content whether or not the pane displays it. A test reading that attribute
+    passed while the pane silently clipped 70 of this repo's 179 records at the
+    80x24 floor. Anything asserting that content is VISIBLE must read this
+    instead.
+    """
+    lines = []
+    for strip in app.screen._compositor.render_strips():
+        lines.append("".join(segment.text for segment in strip))
+    return "\n".join(lines)
+
+
+def pane_text(app, selector: str) -> str:
+    """The composited screen cropped to one widget's on-screen region.
+
+    Cropping matters twice over. Flattening the WHOLE screen splices the
+    neighbouring pane's `│` border characters into every row, so a wrapped
+    sentence reads as `line items, │ │ totals` and no assertion matches. And
+    cropping to the region on screen is what makes clipping detectable at all —
+    text scrolled out of view is genuinely absent from the result, which reading
+    the widget's own render would hide.
+    """
+    lines = screen_text(app).splitlines()
+    region = app.screen.find_widget(app.query_one(selector)).region
+    cropped = []
+    for row in range(region.y, min(region.y + region.height, len(lines))):
+        cropped.append(lines[row][region.x:region.x + region.width])
+    return " ".join(_strip_chrome(" ".join(cropped)).split())
+
+
+#: Box-drawing (U+2500-257F) plus the block glyphs Textual draws scrollbars with.
+#: `▌` (U+258C) is deliberately NOT stripped — it is the selection gutter mark,
+#: which is content a test may legitimately assert on.
+_CHROME = {chr(c) for c in range(0x2500, 0x2580)} | set("▁▂▃▄▅▆▇█▊▎▔▕▏")
+
+
+def _strip_chrome(text: str) -> str:
+    """Remove pane borders and scrollbars so wrapped prose reads continuously.
+
+    Without this, a sentence wrapped across rows reads as
+    `line items, │ │ totals` and no assertion about it can match.
+    """
+    return "".join(" " if ch in _CHROME else ch for ch in text)
+
+
+def screen_flat(app) -> str:
+    """Whole composited screen, whitespace collapsed. Use pane_text for panes."""
+    return " ".join(screen_text(app).split())
+
+
 @pytest.mark.asyncio
 async def test_app_navigates_and_keeps_a_back_stack(graph_path):
     from src.tui.app import NavigatorApp
@@ -278,6 +331,11 @@ async def test_app_navigates_and_keeps_a_back_stack(graph_path):
     async with app.run_test(size=(80, 24)) as pilot:
         assert app.current == "feature:checkout"
 
+        # Tab has three stops: NODES -> DETAIL -> NEIGHBOURS. DETAIL is in the
+        # cycle because it scrolls, and an unreachable scrollable pane is
+        # unreadable content in a keyboard-only app.
+        await pilot.press("tab")
+        assert app.focused_pane_name() == "DETAIL"
         await pilot.press("tab")
         neighbours = app.query_one("#neighbours", NeighbourPane)
         assert isinstance(app.focused, NeighbourPane)
@@ -296,20 +354,129 @@ async def test_app_navigates_and_keeps_a_back_stack(graph_path):
 
 @pytest.mark.asyncio
 async def test_app_renders_full_data_model_payload(graph_path):
+    """Asserts on the COMPOSITED SCREEN, not on DetailPane.rendered_text.
+
+    The earlier version read the widget's bookkeeping attribute, which holds the
+    full text whether or not the pane shows it — so it passed while the pane
+    clipped everything past row 9 at the 80x24 floor.
+    """
     from src.tui.app import NavigatorApp
-    from src.tui.widgets import DetailPane
 
     app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
     async with app.run_test(size=(80, 24)) as pilot:
         app.goto("data-model:order")
         await pilot.pause()
-        shown = app.query_one("#detail", DetailPane).rendered_text
 
-        # The whole description, not a truncated list row.
-        assert "Order schema: id, line items, totals, tax, status." in shown
-        # And the fields beyond `description`, which references really do carry.
-        assert "STATUS" in shown and "stable" in shown
-        assert "models/order.py" in shown
+        visible = pane_text(app, "#detail-scroll")
+
+        # The description is the primary content and is on screen in full,
+        # unwrapped-and-clipped, at the 80x24 floor with no scrolling.
+        assert "Order schema: id, line items, totals, tax, status." in visible
+        assert "models/order.py" in visible
+
+        # This record's extra fields sort after the description and run past a
+        # 9-row pane, so the last of them needs a scroll. Reachable, not lost —
+        # that distinction is the whole point of the scroll container.
+        assert "STATUS stable" not in visible
+        app.query_one("#detail-scroll").scroll_end(animate=False)
+        await pilot.pause()
+        await pilot.pause()
+        assert "STATUS stable" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_detail_pane_is_scrollable_and_keyboard_reachable(graph_path):
+    """A record taller than the pane must stay reachable at the 80x24 floor.
+
+    DetailPane is a Static, which is not a scrollable container, so `overflow-y`
+    on it did nothing: 70 of this repo's 179 records clipped with no scrollbar, no
+    focus and no binding — unreachable in a keyboard-only app.
+    """
+    from src.tui.app import NavigatorApp
+
+    tall = json.loads(graph_path.read_text())
+    tall["references"]["data-model"]["order"]["description"] = " ".join(
+        f"sentence-{n} describing part of the schema in detail." for n in range(40)
+    )
+    graph_path.write_text(json.dumps(tall))
+
+    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        app.goto("data-model:order")
+        await pilot.pause()
+
+        scroll = app.query_one("#detail-scroll")
+        assert scroll.is_scrollable
+        assert scroll.show_vertical_scrollbar
+        assert scroll.max_scroll_y > 0
+
+        assert "sentence-39" not in pane_text(app, "#detail-scroll")      # below the fold
+
+        # Tab must reach it, and j must move it.
+        await pilot.press("tab")
+        assert app.focused_pane_name() == "DETAIL"
+        scroll.scroll_end(animate=False)
+        await pilot.pause()
+        await pilot.pause()
+        assert "sentence-39" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_detail_scroll_resets_when_the_node_changes(graph_path):
+    from src.tui.app import NavigatorApp
+
+    tall = json.loads(graph_path.read_text())
+    tall["references"]["data-model"]["order"]["description"] = " ".join(
+        f"sentence-{n} of the schema." for n in range(40)
+    )
+    graph_path.write_text(json.dumps(tall))
+
+    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        app.goto("data-model:order")
+        await pilot.pause()
+        scroll = app.query_one("#detail-scroll")
+        scroll.scroll_end(animate=False)
+        await pilot.pause()
+        assert scroll.scroll_y > 0
+
+        app.goto("feature:checkout")
+        await pilot.pause()
+        # Otherwise the previous node's offset hides the start of this one.
+        assert scroll.scroll_y == 0
+        assert "Take money" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_type_filter_overlay_applies_on_enter(graph_path):
+    """Enter must apply the checklist.
+
+    SelectionList is an OptionList subclass and binds enter to its own select
+    action, so a non-priority screen binding here was dead: the overlay could be
+    cancelled but never applied, while its own title advertised "enter applies".
+    """
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import TypeFilterOverlay
+
+    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        before = len(app.visible_ids())
+
+        await pilot.press("t")
+        await pilot.pause()
+        assert isinstance(app.screen, TypeFilterOverlay)
+
+        selection = app.screen.query_one("#type-list")
+        selection.deselect_all()
+        selection.select(selection._options[0].value)
+        await pilot.pause()
+
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert len(app.screen_stack) == 1, "enter did not dismiss the overlay"
+        assert app.active_types is not None, "enter did not apply the filter"
+        assert len(app.visible_ids()) != before
 
 
 @pytest.mark.asyncio

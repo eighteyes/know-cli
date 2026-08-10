@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from rich.text import Text
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList, SelectionList, Static
@@ -291,16 +292,22 @@ class DetailPane(Static):
     not truncated to a list row.
     """
 
-    #: Plain text of whatever was last rendered. Textual 8's Static keeps no public
-    #: handle on its content, so tests and the tmux checks would have nothing to
-    #: assert against without this.
+    #: Plain text of the content last handed to update(). This is BOOKKEEPING, not
+    #: evidence: it holds the full text whether or not the pane actually displays
+    #: it, so a test asserting on it cannot see clipping. Tests that claim the
+    #: payload is visible must read the composited screen instead.
     rendered_text: str = ""
+
+    #: Node currently displayed, so the app can avoid needless repaints and know
+    #: when to reset the scroll offset.
+    subject: Optional[str] = None
 
     def _paint(self, text: Text) -> None:
         self.rendered_text = text.plain
         self.update(text)
 
     def show(self, index: GraphIndex, node_id: Optional[str]) -> None:
+        self.subject = node_id
         if not node_id:
             self._paint(Text("no selection", style="dim"))
             return
@@ -450,8 +457,13 @@ class TypeFilterOverlay(ModalScreen):
     """
 
     BINDINGS = [
-        ("escape", "dismiss_overlay", "close"),
-        ("enter", "apply", "apply"),
+        Binding("escape", "dismiss_overlay", "close"),
+        # PRIORITY, unlike the jump overlay's enter. SelectionList is an OptionList
+        # subclass and binds enter to its own select action, consuming the key
+        # before a screen binding is consulted — so a plain binding here was dead
+        # and the checklist could only ever be cancelled, never applied. Priority
+        # is safe here precisely because this overlay contains no text input.
+        Binding("enter", "apply", "apply", priority=True),
     ]
 
     def __init__(self, all_types: Sequence[str], active: Sequence[str]):

@@ -43,11 +43,19 @@ Screen {
     height: 1fr;
 }
 
-#detail {
+/* The border and scrolling live on the CONTAINER, not on the Static inside it.
+   A Static is not a scrollable container, so `overflow-y: auto` on #detail did
+   nothing and long records clipped silently at the 80x24 floor. */
+#detail-scroll {
     height: 1fr;
     border: round $panel;
     padding: 0 1;
     overflow-y: auto;
+}
+
+#detail {
+    height: auto;
+    width: 1fr;
 }
 
 #neighbours {
@@ -60,7 +68,7 @@ Screen {
    hue alone. `heavy` is used rather than `thick` because thick renders as solid
    blocks, which reads as a different drawing style beside the round panes;
    round/heavy are two weights of one box-drawing family. */
-#nodes:focus, #neighbours:focus {
+#nodes:focus, #neighbours:focus, #detail-scroll:focus, #detail-scroll:focus-within {
     border: heavy $accent;
 }
 
