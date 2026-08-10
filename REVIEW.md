@@ -7,7 +7,7 @@ from the previous check.
 
 ## know viz tui — read-only graph navigator with data-model detail pane
 
-Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `151ecc0`
+Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `2acffec`
 · session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
 
 These steps need a real terminal. The navigator refuses to start without one, so
@@ -22,10 +22,13 @@ running them through a pipe or from an agent session will not exercise it.
           The whole screen, at a terminal 80 columns wide or wider.
 
       PASS
-          A header line reading `know · know-cli · 179/179 nodes · refs`, then a
-          NODES rail on the left, DETAIL top-right, NEIGHBOURS bottom-right, and a
-          bottom line starting `NODES  jk`. Every row in the NODES rail is a single
-          line — long names end in `…`, e.g. `feature   Codemap to Code-…`.
+          A header line reading `know   acceptance-criterion:args-injection-acceptance`
+          — the node-count statistics are deliberately absent, because this
+          startup id is 45 characters and the id takes precedence over them at 80
+          columns. Below it, a NODES rail on the left, DETAIL top-right,
+          NEIGHBOURS bottom-right, and a bottom line starting `NODES  jk`. Every
+          row in the NODES rail is a single line, long names ending in `…`, e.g.
+          `acceptan… bidirectional-gr…`, and the selected row carries `▌`.
 
       FAIL
           A node name spilling onto a second line, so one node occupies two rows.
@@ -109,24 +112,56 @@ running them through a pipe or from an agent session will not exercise it.
       THEN
           Press `q`.
 
+- [ ] `--entity` opens on the node you asked for, even outside the rail
+
+      RUN
+          ./know/know viz tui --entity data-model:parsed-graph
+
+      LOOK AT
+          No `--refs`, so this reference is deliberately NOT in the NODES rail.
+          Read the header and DETAIL without pressing anything.
+
+      PASS
+          The header reads `know · know-cli · 64/179 nodes   data-model:parsed-graph`
+          and DETAIL shows `data-model:parsed-graph`, `REFERENCE`, and the
+          description beginning `Typed entity map keyed by full ID`. The rail lists
+          entities starting `▌action    Add Entity` — correct, since the reference
+          is not in this filter view.
+
+      FAIL
+          DETAIL showing `action:add-entity` or any other node, with the header
+          naming it too. That is `--entity` being accepted and then silently
+          discarded, landing you somewhere unrelated with no error.
+
+      THEN
+          Press `q`.
+
 - [ ] The type-filter checklist can actually be applied
 
       RUN
-          ./know/know viz tui --refs
+          ./know/know viz tui --type feature
 
       LOOK AT
-          Note the header: `179/179 nodes`. Press `t`, then Space to untick the
-          highlighted type, then Enter. Read the header again.
+          The header reads
+          `know · know-cli · 29/179 nodes · filter 1 types   feature:args-injection`.
+          Press `t`, then Space to tick the highlighted type, then Enter. Read the
+          header again.
 
       PASS
           The overlay closes and the header reads
-          `know · know-cli · 168/179 nodes · filter 16 types · refs`.
+          `know · know-cli · 40/179 nodes · filter 2 types   feature:args-injection`
+          — one more type ticked, eleven more nodes in the rail.
 
       FAIL
           The overlay staying open after Enter, or closing with the header still
-          reading `179/179 nodes`. The overlay's own title says "enter applies", so
-          a dead Enter leaves Esc-cancel as the only exit and the checklist can
-          never do anything.
+          reading `29/179 nodes · filter 1 types`. The overlay's own title says
+          "enter applies", so a dead Enter leaves Esc-cancel as the only exit and
+          the checklist can never do anything.
+
+          `--type feature` is used here rather than `--refs` on purpose: it starts
+          on a short node id, so the counts stay in the header where you can read
+          them. With a long id the header drops the statistics to keep the id,
+          and there is nothing numeric left to compare.
 
       THEN
           Press `q`.

@@ -640,6 +640,54 @@ async def test_entity_flag_opens_on_the_requested_node(graph_path, start, kwargs
 
 
 @pytest.mark.asyncio
+async def test_empty_filter_view_says_no_selection(graph_path):
+    """An empty result set must explain itself, not render a blank pane.
+
+    The repaint guard compared DetailPane.subject against the requested node, and
+    with None on both sides the pane was never painted at all.
+    """
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)), entity_types=("operation",))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        assert app.visible_ids() == []
+        assert app.query_one("#detail", DetailPane).subject is None
+        assert "no selection" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_header_survives_ids_that_overflow_by_a_hair(graph_path):
+    """Ids near the width boundary are the ones that vanish.
+
+    paint_header measured the SCREEN width while #header has `padding: 0 1`, so
+    ids overflowing by one or two cells did not ellipsize — Rich's overflow
+    setting is lost in Static.update's conversion — they wrapped onto an
+    invisible second row of a height-1 widget and disappeared. Sweeping a range
+    of lengths is what catches a two-cell error; one long id does not.
+    """
+    from src.tui.app import NavigatorApp
+
+    graph = json.loads(graph_path.read_text())
+    for length in range(20, 46):
+        key = "k" + "x" * (length - 1)
+        graph["references"]["acceptance-criterion"][key] = {"description": "probe"}
+    graph_path.write_text(json.dumps(graph))
+
+    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        for length in range(20, 46):
+            node_id = "acceptance-criterion:k" + "x" * (length - 1)
+            app.goto(node_id)
+            await pilot.pause()
+            header = pane_text(app, "#header")
+            assert node_id in header, (
+                f"id of length {len(node_id)} lost from header: {header!r}"
+            )
+
+
+@pytest.mark.asyncio
 async def test_header_always_names_the_current_node(graph_path):
     """The node id must survive at every width, stats must not.
 

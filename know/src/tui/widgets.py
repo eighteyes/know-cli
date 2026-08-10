@@ -90,6 +90,10 @@ def row_text(index: GraphIndex, node_id: str, marker: str = " ",
 SELECTED = "▌"
 UNSELECTED = " "
 
+#: Sentinel for "this pane has never been painted", distinct from "painted, and
+#: the subject is None". Without it an empty filter view never gets a first paint.
+UNPAINTED = object()
+
 
 class MarkedList(OptionList):
     """An OptionList that draws a `▌` in the gutter of the highlighted row.
@@ -299,8 +303,12 @@ class DetailPane(Static):
     rendered_text: str = ""
 
     #: Node currently displayed, so the app can avoid needless repaints and know
-    #: when to reset the scroll offset.
-    subject: Optional[str] = None
+    #: when to reset the scroll offset. It starts at UNPAINTED rather than None so
+    #: that an EMPTY filter view still gets its first paint: the app's repaint
+    #: guard compares subject against the requested node, and with None on both
+    #: sides `show(index, None)` was never called, leaving a blank pane with no
+    #: explanation instead of "no selection".
+    subject: Any = UNPAINTED
 
     def _paint(self, text: Text) -> None:
         self.rendered_text = text.plain

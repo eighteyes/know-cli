@@ -245,7 +245,14 @@ class NavigatorApp(App):
         # column terminal with a long node id, where the id was being ellipsized
         # off the right edge and the header silently stopped saying where you
         # were. Losing the id is the one thing this line must never do.
-        width = self.size.width
+        # Measure against the HEADER WIDGET's usable cells, not the screen's.
+        # #header carries `padding: 0 1`, so two columns never render text — and
+        # Rich's no_wrap/ellipsis does not survive Static.update's conversion to
+        # Textual Content, so an id that overflows by one or two cells does not
+        # ellipsize, it wraps onto an invisible second row of a height:1 widget
+        # and disappears entirely. Measured: 7 of 179 ids vanished at 80 columns.
+        header = self.query_one("#header", Static)
+        width = header.content_size.width or (self.size.width - 2)
         text = Text(no_wrap=True, overflow="ellipsis")
 
         if len("know") + len(stats) + len(identity) <= width:
@@ -263,7 +270,7 @@ class NavigatorApp(App):
         else:
             text.append("know", style="bold")
 
-        self.query_one("#header", Static).update(text)
+        header.update(text)
 
     #: The keymap line is the only discoverability surface that is always on
     #: screen, so it must never be the thing that gets truncated. The long form
