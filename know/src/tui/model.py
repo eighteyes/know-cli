@@ -134,18 +134,23 @@ class GraphIndex:
 
         The rule is copied from BaseVisualizer.extract() rather than improved on,
         because the brief requires these filters behave identically to the rest of
-        `viz`: a type filter is absolute, so `--type feature` shows features and
-        nothing else, and `--refs` only widens the unfiltered case. Naming a
-        reference type explicitly (`--type data-model`) therefore shows it without
-        also needing `--refs`.
+        `viz`. That means, precisely:
+
+            references are gated by `include_refs` FIRST, and only then by type
+
+        so `--type data-model` alone yields nothing and needs `--refs` too, exactly
+        as `viz tree --type data-model` yields nothing today. An earlier version of
+        this method filtered by type first and so showed 11 nodes where the shared
+        extract path shows 0 — a divergence in the one behaviour the brief pinned.
+        If this rule is ever judged wrong, change it in BaseVisualizer.extract() so
+        every visualizer moves together, not here.
         """
         wanted = set(types) if types else None
         out = []
         for node_id, info in self.nodes.items():
-            if wanted is not None:
-                if info["type"] not in wanted:
-                    continue
-            elif info.get("is_ref") and not include_refs:
+            if info.get("is_ref") and not include_refs:
+                continue
+            if wanted is not None and info["type"] not in wanted:
                 continue
             out.append(node_id)
         return sorted(

@@ -9,7 +9,7 @@ Responsibilities:
 - Provide the fuzzy-jump, type-filter and help overlays
 """
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -86,12 +86,65 @@ def row_text(index: GraphIndex, node_id: str, marker: str = " ",
     return text
 
 
-class NodeList(OptionList):
-    """The left rail: every node in the current filter view."""
+SELECTED = "▌"
+UNSELECTED = " "
+
+
+class MarkedList(OptionList):
+    """An OptionList that draws a `▌` in the gutter of the highlighted row.
+
+    Selection must not depend on the background tint alone. Textual does honour
+    NO_COLOR — it swaps in a monochrome theme — but a monochrome highlight is a
+    grey block, which is exactly the "thin tint" the design pass rules out as a
+    sole focus signal. The gutter glyph is a second, achromatic channel.
+
+    Only the two affected rows are rebuilt per cursor move, so this costs nothing
+    on a long list.
+    """
 
     #: Row budget used for the options currently loaded, so the app can tell
     #: whether a resize actually needs a rebuild.
     row_width: int = 0
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # One prompt-builder per option index; None for non-selectable rows.
+        self._builders: List[Optional[Callable[[str], Text]]] = []
+        self._marked: Optional[int] = None
+
+    def _reset_marks(self, builders: Sequence[Optional[Callable[[str], Text]]]) -> None:
+        self._builders = list(builders)
+        self._marked = None
+
+    def _draw_mark(self, position: Optional[int], marker: str) -> None:
+        if position is None or not (0 <= position < len(self._builders)):
+            return
+        builder = self._builders[position]
+        if builder is None:
+            return
+        try:
+            self.replace_option_prompt_at_index(position, builder(marker))
+        except Exception:
+            # A rebuild racing a reload is not worth crashing the app over; the
+            # next cursor move repaints it.
+            pass
+
+    def watch_highlighted(self, current) -> None:
+        # OptionList's own watcher takes the new value only; match its arity or
+        # Textual calls this with the wrong argument count and the app dies on
+        # the first cursor move.
+        parent_watch = getattr(super(), "watch_highlighted", None)
+        if parent_watch is not None:
+            parent_watch(current)
+        if self._marked == current:
+            return
+        self._draw_mark(self._marked, UNSELECTED)
+        self._draw_mark(current, SELECTED)
+        self._marked = current
+
+
+class NodeList(MarkedList):
+    """The left rail: every node in the current filter view."""
 
     def content_width(self, fallback: int = 30) -> int:
         """Cells available to a row. Falls back before the first layout pass."""
@@ -101,9 +154,15 @@ class NodeList(OptionList):
              select: Optional[str] = None) -> None:
         self.clear_options()
         self.row_width = self.content_width()
+        width = self.row_width
+        builders = [
+            (lambda marker, nid=nid: row_text(index, nid, marker, width))
+            for nid in node_ids
+        ]
+        self._reset_marks(builders)
         self.add_options(
-            [Option(row_text(index, nid, width=self.row_width), id=nid)
-             for nid in node_ids]
+            [Option(builders[i](UNSELECTED), id=nid)
+             for i, nid in enumerate(node_ids)]
         )
         if node_ids:
             target = 0
@@ -121,7 +180,7 @@ class NodeList(OptionList):
             return None
 
 
-class NeighbourPane(OptionList):
+class NeighbourPane(MarkedList):
     """The lower-right pane: one-hop uses and used-by, grouped and navigable.
 
     Option ids are direction-prefixed (`u:` / `d:`) because the same node can in
@@ -132,9 +191,6 @@ class NeighbourPane(OptionList):
     #: against it so the pane is rebuilt only when the anchor moves.
     anchor: Optional[str] = None
 
-    #: See NodeList.row_width.
-    row_width: int = 0
-
     def content_width(self, fallback: int = 44) -> int:
         return row_budget(self, fallback)
 
@@ -143,21 +199,31 @@ class NeighbourPane(OptionList):
         self.anchor = node_id
         self.row_width = self.content_width()
         options: List[Option] = []
+        builders: List[Optional[Callable[[str], Text]]] = []
+
+        def section(label: str, count: int) -> None:
+            options.append(Option(self._header(label, count), disabled=True))
+            builders.append(None)
+
+        def nothing() -> None:
+            options.append(Option(Text("   nothing", style="dim"), disabled=True))
+            builders.append(None)
 
         uses = index.uses(node_id)
-        options.append(Option(self._header("USES ▸", len(uses)), disabled=True))
+        section("USES ▸", len(uses))
         if uses:
-            options.extend(self._group(index, node_id, uses, "u"))
+            self._group(index, node_id, uses, "u", options, builders)
         else:
-            options.append(Option(Text("   nothing", style="dim"), disabled=True))
+            nothing()
 
         used_by = index.used_by(node_id)
-        options.append(Option(self._header("USED-BY ◂", len(used_by)), disabled=True))
+        section("USED-BY ◂", len(used_by))
         if used_by:
-            options.extend(self._group(index, node_id, used_by, "d"))
+            self._group(index, node_id, used_by, "d", options, builders)
         else:
-            options.append(Option(Text("   nothing", style="dim"), disabled=True))
+            nothing()
 
+        self._reset_marks(builders)
         self.add_options(options)
 
         # Land the cursor on the first real neighbour, not on a section header.
@@ -176,20 +242,33 @@ class NeighbourPane(OptionList):
         return text
 
     def _group(self, index: GraphIndex, origin: str, node_ids: Sequence[str],
-               prefix: str) -> List[Option]:
-        out = []
-        indent = 2
-        for nid in node_ids:
-            text = Text(" " * indent, no_wrap=True, overflow="ellipsis")
-            used = indent
-            if prefix == "u" and index.is_ordered_edge(origin, nid):
-                # Workflow step: array order is meaningful, so show the position.
-                step = f"{len(out) + 1}. "
-                text.append(step, style="bold")
-                used += len(step)
-            text.append_text(row_text(index, nid, width=max(8, self.row_width - used)))
-            out.append(Option(text, id=f"{prefix}:{nid}"))
-        return out
+               prefix: str, options: List[Option],
+               builders: List[Optional[Callable[[str], Text]]]) -> None:
+        """Append one option per neighbour, with a rebuildable prompt.
+
+        The builder is kept so the gutter mark can be redrawn on a cursor move
+        without rebuilding the whole pane.
+        """
+        for position, nid in enumerate(node_ids, start=1):
+            ordered = prefix == "u" and index.is_ordered_edge(origin, nid)
+
+            def build(marker: str, nid=nid, ordered=ordered, position=position) -> Text:
+                text = Text(no_wrap=True, overflow="ellipsis")
+                text.append(marker)
+                used = len(marker) + 1
+                text.append(" ")
+                if ordered:
+                    # Workflow step: array order is meaningful, so show position.
+                    step = f"{position}. "
+                    text.append(step, style="bold")
+                    used += len(step)
+                text.append_text(
+                    row_text(index, nid, width=max(8, self.row_width - used))
+                )
+                return text
+
+            options.append(Option(build(UNSELECTED), id=f"{prefix}:{nid}"))
+            builders.append(build)
 
     @property
     def current(self) -> Optional[str]:
@@ -227,7 +306,7 @@ class DetailPane(Static):
             return
 
         info = index.info(node_id)
-        record: Dict[str, Any] = info.get("record") or {}
+        record: Any = info.get("record")
         text = Text()
 
         text.append(node_id + "\n", style=style_for(index, node_id))
@@ -241,23 +320,43 @@ class DetailPane(Static):
         if name and name != node_id.partition(":")[2]:
             text.append(name + "\n\n", style="bold")
 
-        # Primary content: the description blob, in full.
-        description = record.get("description") or info.get("description") or ""
-        if description:
-            text.append(description + "\n", style="")
-        else:
-            text.append("no description\n", style="dim")
+        if isinstance(record, dict):
+            # Primary content: the description blob, in full.
+            description = record.get("description") or info.get("description") or ""
+            if description:
+                text.append(description + "\n", style="")
+            else:
+                text.append("no description\n", style="dim")
 
-        # Everything else the record carries. Reference payloads are not uniform —
-        # this graph's own references also use commits, files, modules, classes,
-        # packages, status and file_path — so render whatever is present.
-        extras = [(k, v) for k, v in sorted(record.items())
-                  if k not in ("description", "name")]
-        if extras:
-            text.append("\n")
-            for key, value in extras:
-                text.append(f"{key.upper()}  ", style="dim")
-                text.append(self._flatten(value) + "\n")
+            # Everything else the record carries. Reference payloads are not
+            # uniform — this graph's references also use commits, files, modules,
+            # classes, packages, status and file_path — so render what is present.
+            extras = [(k, v) for k, v in sorted(record.items())
+                      if k not in ("description", "name")]
+            if extras:
+                text.append("\n")
+                for key, value in extras:
+                    text.append(f"{key.upper()}  ", style="dim")
+                    text.append(self._flatten(value) + "\n")
+
+        elif isinstance(record, list):
+            # A reference may be a bare list — every `implementation:*` in this
+            # repo's graph is one. Render the items; they are usually node ids.
+            if record:
+                plural = "entry" if len(record) == 1 else "entries"
+                text.append(f"{len(record)} {plural}\n\n", style="dim")
+                for item in record:
+                    text.append("  " + self._flatten(item) + "\n")
+            else:
+                text.append("empty list\n", style="dim")
+
+        elif record not in (None, ""):
+            text.append(str(record) + "\n")
+
+        else:
+            description = info.get("description") or ""
+            text.append(description + "\n" if description
+                        else "no description\n", style="" if description else "dim")
 
         phase, status = info.get("phase", ""), info.get("status", "")
         if phase or status:

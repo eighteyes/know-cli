@@ -57,6 +57,13 @@ FIXTURE = {
         "acceptance-criterion": {
             "pays": {"description": "A shopper can complete a purchase."}
         },
+        # A reference whose payload is a bare LIST, not a dict. Every
+        # `implementation:*` in this repo's real graph has this shape — 29 of its
+        # 115 references — and the first version of the fixture had none, so
+        # nothing caught the detail pane dropping them entirely.
+        "implementation": {
+            "checkout-impl": ["graph-link:src.billing", "graph-link:src.cart"]
+        },
     },
     "graph": {
         "user:shopper": {"depends_on": ["objective:sell"]},
@@ -66,6 +73,7 @@ FIXTURE = {
                 "workflow:purchase",
                 "data-model:order",
                 "acceptance-criterion:pays",
+                "implementation:checkout-impl",
             ]
         },
         # Array order is significant and must survive into the neighbour pane.
@@ -140,19 +148,56 @@ def test_reference_record_carries_every_field(index):
     assert record["modules"] == ["billing"]
 
 
-def test_visible_matches_viz_filter_semantics(index):
+def test_list_shaped_reference_record_survives(index):
+    """A reference payload may be a bare list, not a dict.
+
+    An earlier version coerced any non-dict payload to {}, which discarded 29 of
+    the 115 references in this repository's own graph without a trace.
+    """
+    record = index.info("implementation:checkout-impl")["record"]
+    assert record == ["graph-link:src.billing", "graph-link:src.cart"]
+
+
+def test_visible_matches_viz_filter_semantics(graph_path, index):
+    """Pinned against the shared extract path, not against itself.
+
+    The earlier version of this test asserted `--type data-model` alone returns the
+    reference, which is what the navigator did but NOT what viz tree/dot/d3/html/
+    mermaid/fzf do. It pinned a divergence as if it were parity.
+    """
+    from src.tui.model import NavigatorSource
+
     everything = index.visible(include_refs=True)
     entities_only = index.visible()
     assert len(everything) > len(entities_only)
     assert "data-model:order" in everything
     assert "data-model:order" not in entities_only
 
-    # A type filter is absolute, exactly as BaseVisualizer.extract() treats it.
     features = index.visible(types=("feature",))
     assert set(features) == {"feature:checkout", "feature:search"}
 
-    # Naming a reference type explicitly shows it without also needing --refs.
-    assert index.visible(types=("data-model",)) == ["data-model:order"]
+    def via_extract(types, refs):
+        data = NavigatorSource(GraphManager(str(graph_path)), entity_types=types,
+                               include_refs=refs).run()
+        return set(data.nodes)
+
+    # The behaviour the brief pinned: identical filtering to the rest of viz.
+    for types, refs in [
+        (None, False),
+        (None, True),
+        (("feature",), False),
+        (("data-model",), False),   # the case that used to diverge: 0 vs 1
+        (("data-model",), True),
+        (("feature", "data-model"), True),
+    ]:
+        assert set(index.visible(types=types, include_refs=refs)) == via_extract(types, refs), (
+            f"filter divergence for types={types} refs={refs}"
+        )
+
+    # Stated explicitly so the consequence is not a surprise: a reference type
+    # named alone yields nothing without --refs, exactly as in viz tree.
+    assert index.visible(types=("data-model",)) == []
+    assert index.visible(types=("data-model",), include_refs=True) == ["data-model:order"]
 
 
 def test_undeclared_edge_target_is_still_navigable(index):
@@ -265,6 +310,27 @@ async def test_app_renders_full_data_model_payload(graph_path):
         # And the fields beyond `description`, which references really do carry.
         assert "STATUS" in shown and "stable" in shown
         assert "models/order.py" in shown
+
+
+@pytest.mark.asyncio
+async def test_app_renders_a_list_shaped_reference(graph_path):
+    """The pane must show a bare-list payload, not "no description".
+
+    On the real graph every `implementation:*` reference is a list, and they
+    rendered as an empty REFERENCE with the payload nowhere on screen.
+    """
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        app.goto("implementation:checkout-impl")
+        await pilot.pause()
+        shown = app.query_one("#detail", DetailPane).rendered_text
+
+        assert "no description" not in shown
+        assert "graph-link:src.billing" in shown
+        assert "graph-link:src.cart" in shown
 
 
 @pytest.mark.asyncio
