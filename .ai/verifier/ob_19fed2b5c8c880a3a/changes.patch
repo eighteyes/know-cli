@@ -1,0 +1,2707 @@
+diff --git a/REVIEW.md b/REVIEW.md
+new file mode 100644
+index 0000000..4bff87f
+--- /dev/null
++++ b/REVIEW.md
+@@ -0,0 +1,356 @@
++# Human review steps
++
++Each check starts cold at a shell prompt in the repository root. Nothing carries over
++from the previous check.
++
++---
++
++## know viz tui — read-only graph navigator with data-model detail pane
++
++Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `59e4b4a`
++· session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
++
++These steps need a real terminal. The navigator refuses to start without one, so
++running them through a pipe or from an agent session will not exercise it.
++
++- [ ] The navigator opens with three panes and one node per line
++
++      RUN
++          ./know/know viz tui --refs
++
++      LOOK AT
++          The whole screen, at a terminal 80 columns wide or wider.
++
++      PASS
++          A header line reading `know   acceptance-criterion:args-injection-acceptance`
++          — the node-count statistics are deliberately absent, because this
++          startup id is 45 characters and the id takes precedence over them at 80
++          columns. Below it, a NODES rail on the left, DETAIL top-right,
++          NEIGHBOURS bottom-right, and a bottom line starting `NODES  jk`. Every
++          row in the NODES rail is a single line, long names ending in `…`, e.g.
++          `acceptan… bidirectional-gr…`, and the selected row carries `▌`.
++
++      FAIL
++          A node name spilling onto a second line, so one node occupies two rows.
++          That is the wrap bug, and it makes the rail unreadable rather than merely
++          ugly.
++
++      THEN
++          Press `q` to quit. The shell prompt returns with no leftover screen.
++
++- [ ] A data-model reference renders its full schema, not a truncated row
++
++      RUN
++          ./know/know viz tui --refs
++
++      LOOK AT
++          Press `/`, type `parsed`, press Enter. Then read the DETAIL pane.
++
++      PASS
++          The header ends `data-model:parsed-graph`, and DETAIL shows
++          `data-model:parsed-graph`, the word `REFERENCE`, then the description
++          wrapped across several lines beginning `Typed entity map keyed by full ID
++          (e.g. feature:foo).` A scrollbar mark is visible against the DETAIL pane's
++          right edge, because this record is taller than nine rows.
++
++      FAIL
++          The description appearing as one clipped line ending in `…`, or the pane
++          showing only the node id with `no description`. Either means the reference
++          payload is being dropped before it reaches the pane.
++
++      THEN
++          Press `q`.
++
++- [ ] The rest of an over-long record is reachable, not lost
++
++      RUN
++          ./know/know viz tui --refs --entity data-model:parsed-graph
++
++      LOOK AT
++          At 80x24 this record does not fit in the DETAIL pane. Press Tab once —
++          DETAIL takes the heavy accented border — then press `G`. Read the last
++          two text lines inside DETAIL.
++
++      PASS
++          After `G`, DETAIL ends `from validation. Source:` / `spec-graph.json.` —
++          the tail that was below the fold before scrolling. The bottom line of the
++          screen reads `DETAIL  jk ⏎ ⌫ ⇥ …`, naming the focused pane.
++
++      FAIL
++          Tab skipping straight from NODES to NEIGHBOURS, or `G` doing nothing while
++          DETAIL is focused. Either means the pane's overflow is unreachable by
++          keyboard, which in a keyboard-only app means the content is simply lost.
++          `Source: spec-graph.json.` never becoming visible is the same failure.
++
++      THEN
++          Press `q`.
++
++- [ ] Drilling into a reference works with NO flags, not only with `--refs`
++
++      RUN
++          ./know/know viz tui --entity feature:workflow-branch-entity
++
++      LOOK AT
++          No `--refs` here, so references are absent from the NODES rail — this is
++          the default invocation. Press Tab twice to reach NEIGHBOURS, then `j`
++          twice, then Enter. Read the header and the DETAIL pane.
++
++      PASS
++          The header reads `know · know-cli · 64/179 nodes` followed by
++          `configuration:workflow-config`, and DETAIL shows
++          `configuration:workflow-config`, `REFERENCE`, and its description
++          beginning `Dependency rules configuration for workflow entity type`. The
++          NODES rail still lists features, which is correct — the reference is not
++          in the filter view.
++
++      FAIL
++          DETAIL still showing `feature:workflow-branch-entity` while the header
++          names the reference. That is the two panes disagreeing about where you
++          are, and it made every drill into a reference useless under default
++          flags while the test suite stayed green.
++
++      THEN
++          Press `q`.
++
++- [ ] `--entity` opens on the node you asked for, even outside the rail
++
++      RUN
++          ./know/know viz tui --entity data-model:parsed-graph
++
++      LOOK AT
++          No `--refs`, so this reference is deliberately NOT in the NODES rail.
++          Read the header and DETAIL without pressing anything.
++
++      PASS
++          The header reads `know · know-cli · 64/179 nodes   data-model:parsed-graph`
++          and DETAIL shows `data-model:parsed-graph`, `REFERENCE`, and the
++          description beginning `Typed entity map keyed by full ID`. The rail lists
++          entities starting `▌action    Add Entity` — correct, since the reference
++          is not in this filter view.
++
++      FAIL
++          DETAIL showing `action:add-entity` or any other node, with the header
++          naming it too. That is `--entity` being accepted and then silently
++          discarded, landing you somewhere unrelated with no error.
++
++      THEN
++          Press `q`.
++
++- [ ] The type-filter checklist can actually be applied
++
++      RUN
++          ./know/know viz tui --type feature
++
++      LOOK AT
++          The header reads
++          `know · know-cli · 29/179 nodes · filter 1 types   feature:args-injection`.
++          Press `t`, then Space to tick the highlighted type, then Enter. Read the
++          header again.
++
++      PASS
++          The overlay closes and the header reads
++          `know · know-cli · 40/179 nodes · filter 2 types   feature:args-injection`
++          — one more type ticked, eleven more nodes in the rail.
++
++      FAIL
++          The overlay staying open after Enter, or closing with the header still
++          reading `29/179 nodes · filter 1 types`. The overlay's own title says
++          "enter applies", so a dead Enter leaves Esc-cancel as the only exit and
++          the checklist can never do anything.
++
++          `--type feature` is used here rather than `--refs` on purpose: it starts
++          on a short node id, so the counts stay in the header where you can read
++          them. With a long id the header drops the statistics to keep the id,
++          and there is nothing numeric left to compare.
++
++      THEN
++          Press `q`.
++
++- [ ] A list-shaped reference shows its entries, not "no description"
++
++      RUN
++          ./know/know viz tui --refs
++
++      LOOK AT
++          Press `/`, type `dashboard-impl`, press Enter. Then read the DETAIL pane.
++          Every `implementation:*` reference in this graph is a bare JSON list
++          rather than an object — 29 of the 115 references here.
++
++      PASS
++          DETAIL reads `implementation:spec-dashboard-impl`, then `REFERENCE`, then
++          `1 entry`, then an indented `graph-link:src.server`.
++
++      FAIL
++          `no description` under `REFERENCE`, with no entry listed. That was the
++          original behaviour: a quarter of this graph's references rendered empty
++          because a non-object payload was being discarded during extraction.
++
++      THEN
++          Press `q`.
++
++- [ ] Drilling into a neighbour moves there, and backspace returns
++
++      RUN
++          ./know/know viz tui --entity feature:spec-dashboard --refs
++
++      LOOK AT
++          Press Tab twice — focus steps NODES, DETAIL, NEIGHBOURS, and NEIGHBOURS
++          takes the heavy accented border. Press `j` twice, then Enter. Read the
++          header. Then press Backspace and read the header again.
++
++      PASS
++          After Enter the header reads
++          `know   acceptance-criterion:dashboard-validation` and DETAIL shows that
++          node. The node-count statistics disappear from the header here — that is
++          deliberate: this id is long enough that both will not fit in 80 columns,
++          and the id takes precedence. After Backspace the header returns to
++          `know · know-cli · 179/179 nodes · refs   feature:spec-dashboard`.
++
++      FAIL
++          After Enter, a header reading `know · know-cli · 179/179 nodes · refs`
++          with no node id after it — the id ellipsized off the right edge, so the
++          header stops saying where you are exactly when you have moved. Also
++          failing: `j` in the NEIGHBOURS pane moving nothing, or the highlight
++          sitting on the `USES ▸` header row rather than on a node.
++
++      THEN
++          Press `q`.
++
++- [ ] The navigator never writes to the graph
++
++      RUN
++          shasum -a256 .ai/know/spec-graph.json
++
++      LOOK AT
++          Note the hash. Then run `./know/know viz tui --refs`, press
++          `j j j`, Tab, Enter, `r`, `q`. Then run the shasum command again.
++
++      PASS
++          The two hashes are identical. On this tree that is
++          `4e3587b1933d7f2097221e66f5828fd9ba750209beb4e1f6fec34fe80e0ee317`, though
++          only equality between the two runs matters.
++
++      FAIL
++          Any difference. The navigator is specified read-only and has no mutation
++          path; a changed hash means one exists.
++
++- [ ] It refuses to run without a terminal, instead of emitting escape codes
++
++      RUN
++          ./know/know viz tui | cat
++
++      LOOK AT
++          The output, and the exit code via `echo $?` on the next line.
++
++      PASS
++          Two lines — `✗ 'viz tui' needs an interactive terminal.` and a dim hint
++          suggesting `know viz tree` — and nothing else. No bracket sequences, no
++          box-drawing characters.
++
++      FAIL
++          Escape sequences or partial box-drawing in the piped output, or the
++          command hanging and needing Ctrl-C.
++
++- [ ] Below 80 columns the layout drops the right column but keeps your position
++
++      RUN
++          tmux new-session -d -s narrowcheck -x 60 -y 20 -c "$PWD" && tmux send-keys -t narrowcheck "./know/know viz tui --type feature" Enter && sleep 10 && tmux capture-pane -t narrowcheck -p | head -3
++
++      LOOK AT
++          The first line of the captured output.
++
++      PASS
++          `know  feature:args-injection` — the node id is present and the
++          node-count statistics have been dropped to make room for it. Below it,
++          the NODES rail spans the full 60 columns and no DETAIL pane is drawn.
++
++      FAIL
++          A first line reading `know · know-cli · 29/179 nodes · filter 1 types`
++          with the node id cut off the right edge. Narrow mode exists to preserve
++          the one thing that line would then be losing.
++
++      THEN
++          tmux kill-session -t narrowcheck
++
++- [ ] Colour is off under NO_COLOR and the layout still reads
++
++      RUN
++          tmux new-session -d -s colourcheck -x 80 -y 24 -c "$PWD" && tmux send-keys -t colourcheck "NO_COLOR=1 LANG=C ./know/know viz tui --type feature" Enter && sleep 10 && tmux capture-pane -t colourcheck -p | head -6
++
++      LOOK AT
++          The captured rows.
++
++      PASS
++          The header reads
++          `know · know-cli · 29/179 nodes · filter 1 types   feature:args-injection`
++          and the rail lists features one per line, e.g.
++          `feature   $ARGUMENTS in Sl…`. The box-drawing borders are intact.
++          The selected row carries a `▌` in its gutter — here
++          `┃ ▌feature   $ARGUMENTS in Sl…` — so selection stays legible with no
++          colour to rely on. A `grep -c '▌'` over the capture returns 2: one for
++          the selected row in each of the two list panes.
++
++      FAIL
++          Missing borders, rows collapsing into each other, or no `▌` anywhere,
++          which would leave selection signalled only by a grey tint.
++
++      THEN
++          tmux kill-session -t colourcheck
++
++- [ ] Workflow entities are no longer rendered as if they were references
++
++      RUN
++          ./know/know viz tui --type workflow
++
++      LOOK AT
++          This repository's own graph contains no workflow entities, so the rail
++          will be empty — that is expected and is not the check. The check is the
++          colour change this task made to the shared theme, which is visible in any
++          graph that does have workflows.
++
++      PASS
++          The command starts. The header reads
++          `know · know-cli · 0/179 nodes · filter 1 types`, the NODES rail is empty,
++          and DETAIL reads `no selection`. In a graph that does contain workflows, a
++          workflow row renders bold magenta rather than dim grey, and `viz dot`
++          draws it as a hexagon instead of a box.
++
++      FAIL
++          The command erroring rather than showing an empty list.
++
++      THEN
++          Press `q`.
++
++### Decisions needing you
++
++- **`--depth` is not implemented, and `-e/--entity` means something different
++  here.** In `viz tree` the flags mean "focus a subgraph" and "limit traversal
++  depth"; in `viz tui`, `--entity` means "start the cursor here" and there is no
++  `--depth`, because navigation is one hop at a time and a depth limit has nothing
++  to bound. Same flag name, different semantics, and one flag from the family
++  missing. Say if you would rather `--depth` seeded a bounded neighbourhood view.
++
++- **`--type data-model` alone shows nothing; it needs `--refs` as well.** This
++  matches `viz tree --type data-model`, which also shows nothing, because the
++  shared extraction gates references on `--refs` before applying the type filter.
++  The navigator originally did the friendlier thing and showed the references —
++  that was a divergence from the rest of `viz`, and the brief pinned parity, so it
++  was removed. The friendlier behaviour would be a change to
++  `BaseVisualizer.extract()` affecting every visualizer at once.
++
++- **`--from`/`--to` has no separate in-TUI control.** A level range resolves to a
++  set of entity types, so it seeds the `t` checklist instead of getting a second
++  control that could disagree with it. If you want the range adjustable live, as a
++  range rather than as types, that is a follow-up.
++
++- **The NEIGHBOURS pane ignores the type filter.** The NODES rail respects
++  `--type`/`--from`/`--to`; the neighbour pane always shows the complete one-hop
++  neighbourhood. The reasoning is that hiding a real dependency behind a list filter
++  misreports the graph, and that `--type feature` plus a data-model detail pane
++  cannot both work otherwise. Say if you would rather it filtered.
++
++- **`know check validate` fails on `main`**, with 23 invalid dependencies predating
++  this task — for example `component:chat-panel → component:graph-parser`, where
++  `component` may only depend on `operation`. This task neither caused nor fixed
++  them, and the verifier pins the count rather than requiring zero. Worth its own
++  obligation.
+diff --git a/know/know.py b/know/know.py
+index e038e25..e522f6a 100755
+--- a/know/know.py
++++ b/know/know.py
+@@ -7432,6 +7432,70 @@ def viz_fzf(ctx, types, from_level, to_level, refs):
+         console.print("[dim]No selection made[/dim]")
+ 
+ 
++@viz.command(name='tui')
++@click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
++@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
++@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
++@click.option('--refs/--no-refs', default=False, help='Include reference nodes in the list')
++@click.option('--entity', '-e', default=None, help='Start on this entity, e.g. feature:auth')
++@click.pass_context
++def viz_tui(ctx, types, from_level, to_level, refs, entity):
++    """Browse the graph in a full-screen keyboard navigator
++
++    Read-only. Drill through uses/used-by, and read a data-model reference's
++    full schema in the detail pane.
++
++    Requires: pip install textual
++
++    Examples:
++        know viz tui
++        know viz tui --type feature
++        know viz tui --from feature --to component
++        know viz tui --entity feature:spec-dashboard --refs
++    """
++    from src.tui import check_available
++
++    # Arguments are validated BEFORE the TTY check. A bad --entity or a bad level
++    # name is wrong in every context, and reporting the TTY first would hide it
++    # from anyone running non-interactively — including the tests.
++    resolved = _resolve_viz_types(ctx, types, from_level, to_level)
++    if entity and entity not in _all_node_ids(ctx.obj['graph']):
++        console.print(f"[red]✗ No such node: {entity}[/red]")
++        sys.exit(1)
++
++    ok, msg = check_available()
++    if not ok:
++        console.print(f"[red]✗ TUI not available: {msg}[/red]")
++        sys.exit(1)
++
++    if not (sys.stdin.isatty() and sys.stdout.isatty()):
++        # Without a TTY there is no alt-screen to draw into and no keyboard to
++        # read; the app would either hang or vomit escape codes into the pipe.
++        console.print("[red]✗ 'viz tui' needs an interactive terminal.[/red]")
++        console.print("[dim]Run it directly in a shell (not piped or from an agent). Try 'know viz tree' for non-interactive output.[/dim]")
++        sys.exit(1)
++
++    from src.tui import NavigatorApp
++
++    NavigatorApp(
++        ctx.obj['graph'],
++        entity_types=resolved,
++        include_refs=refs,
++        start=entity,
++    ).run()
++
++
++def _all_node_ids(graph_manager):
++    """Every declared node id, for validating --entity before the app starts."""
++    data = graph_manager.get_graph()
++    ids = set()
++    for section in ('entities', 'references'):
++        for ntype, items in (data.get(section) or {}).items():
++            if isinstance(items, dict):
++                ids.update(f"{ntype}:{name}" for name in items)
++    return ids
++
++
+ @cli.command(name='serve')
+ @click.option('--port', '-p', default=5173, type=int, help='Port to listen on')
+ @click.option('--no-open', is_flag=True, help='Do not open browser on start')
+@@ -7453,6 +7517,7 @@ def serve_cmd(ctx, port, no_open):
+ 
+ 
+ # Revision: 5 — viz --from/--to level-range filter across all 7 viz subcommands; DependencyManager.level_range()
++# Revision: 6 — viz tui: read-only Textual graph navigator with data-model detail pane
+ 
+ if __name__ == '__main__':
+     try:
+diff --git a/know/requirements.txt b/know/requirements.txt
+index b092e76..c0b0c1a 100644
+--- a/know/requirements.txt
++++ b/know/requirements.txt
+@@ -9,6 +9,7 @@ pyyaml>=6.0          # YAML parsing for contracts
+ graphviz>=0.20       # Graphviz DOT rendering (viz dot)
+ pyvis>=0.3           # Interactive HTML graph (viz html)
+ iterfzf>=0.8         # Fuzzy picker (viz fzf)
++textual>=0.80        # Full-screen navigator (viz tui)
+ 
+ # Development dependencies
+ pytest>=7.0          # Testing framework
+diff --git a/know/src/tui/__init__.py b/know/src/tui/__init__.py
+new file mode 100644
+index 0000000..2e937dd
+--- /dev/null
++++ b/know/src/tui/__init__.py
+@@ -0,0 +1,37 @@
++"""
++Name: __init__.py
++One line: Package marker for the know TUI navigator.
++
++Responsibilities:
++- Expose NavigatorApp without importing Textual at module-import time
++- Report whether the optional Textual dependency is installed, in the same shape
++  the other optional visualizers use (BaseVisualizer.check_available)
++"""
++
++from typing import Tuple
++
++__all__ = ["NavigatorApp", "check_available"]
++
++
++def check_available() -> Tuple[bool, str]:
++    """Return (True, '') if Textual is importable, else (False, install message).
++
++    Mirrors BaseVisualizer.check_available so `viz tui` fails the way `viz dot` and
++    `viz fzf` already do. This matters because know/know's _venv_healthy probe does
++    not test for textual, so an existing venv will not re-bootstrap when the
++    requirement is added — without this guard the user gets a traceback.
++    """
++    try:
++        import textual  # noqa: F401
++    except ImportError:
++        return False, "textual not installed. Install with: pip install textual"
++    return True, ""
++
++
++def __getattr__(name):
++    # Deferred so that importing this package costs nothing when Textual is absent.
++    if name == "NavigatorApp":
++        from .app import NavigatorApp
++
++        return NavigatorApp
++    raise AttributeError(name)
+diff --git a/know/src/tui/app.py b/know/src/tui/app.py
+new file mode 100644
+index 0000000..5934aba
+--- /dev/null
++++ b/know/src/tui/app.py
+@@ -0,0 +1,434 @@
++"""
++Name: app.py
++One line: The know graph navigator — a read-only, keyboard-driven Textual app.
++
++Responsibilities:
++- Compose the node rail, detail pane and neighbour pane, and keep them in step
++- Own navigation: focus cycling, the back stack, and jumping to a node
++- Own the live filters (entity type, references) and the three overlays
++- Refuse to mutate the graph under any keystroke
++"""
++
++from pathlib import Path
++from typing import List, Optional, Sequence
++
++from rich.text import Text
++from textual.app import App, ComposeResult
++from textual.binding import Binding
++from textual.containers import Horizontal, Vertical, VerticalScroll
++from textual.widgets import Static
++
++from .model import GraphIndex
++from .widgets import (
++    DetailPane,
++    HelpOverlay,
++    JumpOverlay,
++    NeighbourPane,
++    NodeList,
++    TypeFilterOverlay,
++)
++
++
++class NavigatorApp(App):
++    """Read-only navigator over a know graph.
++
++    Stance is operator dashboard: dense, three panes, no decorative whitespace.
++    Blocked at an 80x24 floor; below 80 columns the right column is hidden and the
++    node rail takes the full width, with the current node named in the header so
++    nothing disappears silently.
++    """
++
++    CSS_PATH = str(Path(__file__).with_name("navigator.tcss"))
++    TITLE = "know navigator"
++
++    BINDINGS = [
++        Binding("q", "quit", "quit", show=True),
++        Binding("escape", "quit", "quit", show=False),
++        Binding("tab", "cycle_focus", "focus", show=False, priority=True),
++        # NOT priority. A priority binding on the App is checked before the focused
++        # widget, so `enter` never reached the jump overlay's Input and the overlay
++        # could not be submitted — the next keystroke was typed into the query
++        # instead. Enter arrives here via OptionList's own select -> OptionSelected.
++        Binding("enter", "enter_node", "open", show=False),
++        Binding("backspace", "go_back", "back", show=False),
++        Binding("slash", "jump", "jump", show=False),
++        Binding("t", "filter_types", "types", show=False),
++        Binding("r", "toggle_refs", "refs", show=False),
++        Binding("question_mark", "help", "help", show=False),
++        Binding("g", "go_top", "top", show=False),
++        Binding("G", "go_bottom", "bottom", show=False),
++        Binding("j", "cursor_down", "down", show=False),
++        Binding("k", "cursor_up", "up", show=False),
++    ]
++
++    def __init__(self, graph_manager, entity_types: Optional[Sequence[str]] = None,
++                 include_refs: bool = False, start: Optional[str] = None):
++        super().__init__()
++        self.index = GraphIndex(graph_manager)
++        self.active_types: Optional[List[str]] = list(entity_types) if entity_types else None
++        self.include_refs = include_refs
++        self.start = start
++        self.back_stack: List[str] = []
++        self.current: Optional[str] = None
++        # Re-entrancy guard for synchronous repaints.
++        self._syncing = False
++        # The node DETAIL must show until the user actually moves a cursor.
++        #
++        # Repainting a pane sets its cursor, which POSTS OptionHighlighted — a
++        # message delivered after goto() has returned, so a re-entrancy guard
++        # cannot catch it. Those late events made the neighbour pane's first row
++        # the subject, and DETAIL showed the wrong node on every drill into
++        # something absent from the rail. The pin outranks them and is cleared
++        # by a genuine cursor keypress.
++        self._pinned_subject: Optional[str] = None
++
++    # -- composition ----------------------------------------------------------
++
++    def compose(self) -> ComposeResult:
++        yield Static(id="header")
++        with Horizontal(id="body"):
++            yield NodeList(id="nodes")
++            with Vertical(id="right"):
++                # DetailPane is a Static, which is NOT a scrollable container —
++                # `overflow-y: auto` on it does nothing. At the 80x24 floor the
++                # pane is 42x9 and 70 of this repo's 179 nodes overflow it,
++                # including the data-model the feature exists to show, with no
++                # scrollbar and no way to reach the rest. The scroll container is
++                # what makes the pane's content actually readable.
++                with VerticalScroll(id="detail-scroll"):
++                    yield DetailPane(id="detail")
++                yield NeighbourPane(id="neighbours")
++        yield Static(id="keymap")
++
++    def on_mount(self) -> None:
++        nodes = self.query_one("#nodes", NodeList)
++        nodes.border_title = "NODES"
++        # The title belongs to whatever draws the border, which is now the scroll
++        # container rather than the Static inside it.
++        self.query_one("#detail-scroll").border_title = "DETAIL"
++        self.query_one("#neighbours", NeighbourPane).border_title = "NEIGHBOURS"
++
++        self.reload_list(select=self.start)
++        if self.start and self.index.has(self.start):
++            self.current = self.start
++            # Pin it, exactly as goto() does. Without this, NodeList.load posts an
++            # OptionHighlighted that lands after mount and overwrites current with
++            # the rail's first row, so `--entity` was silently discarded whenever
++            # the requested node was not in the rail — every reference without
++            # --refs, and anything outside an active type filter.
++            self._pinned_subject = self.start
++        nodes.focus()
++        self.sync(subject=self.current)
++
++    def on_descendant_focus(self, event) -> None:
++        """Repaint the keymap when focus actually lands.
++
++        `action_cycle_focus` calls `focus()` and then `sync()`, but focus has not
++        settled by the time sync reads `self.focused`, so the keymap kept naming
++        the pane you had just left. Driving it off the focus event removes the
++        ordering assumption entirely.
++        """
++        self.paint_keymap()
++
++    def on_resize(self, event) -> None:
++        """Drop the right column below the 80-column floor rather than squeeze it.
++
++        The header keeps naming the current node, so nothing disappears without a
++        trace — reflow, never silent truncation.
++
++        Rows carry a width budget baked in at load time, so a resize that changes
++        that budget needs a rebuild or the names stay ellipsized to the old width.
++        Rebuild only when the budget actually moved; cursors are restored by index.
++        """
++        self.query_one("#body").set_class(event.size.width < 80, "narrow")
++        self.paint_keymap()
++        self.paint_header(self.current)
++        self.call_after_refresh(self._rebuild_for_width)
++
++    def _rebuild_for_width(self) -> None:
++        nodes = self.query_one("#nodes", NodeList)
++        if nodes.content_width() != nodes.row_width:
++            keep = nodes.highlighted
++            nodes.load(self.index, self.visible_ids(), select=self.current)
++            if keep is not None and nodes.option_count:
++                nodes.highlighted = min(keep, nodes.option_count - 1)
++
++        neighbours = self.query_one("#neighbours", NeighbourPane)
++        if neighbours.anchor and neighbours.content_width() != neighbours.row_width:
++            keep = neighbours.highlighted
++            neighbours.load(self.index, neighbours.anchor)
++            if keep is not None and neighbours.option_count:
++                neighbours.highlighted = min(keep, neighbours.option_count - 1)
++
++    # -- state ----------------------------------------------------------------
++
++    def visible_ids(self) -> List[str]:
++        return self.index.visible(self.active_types, self.include_refs)
++
++    def reload_list(self, select: Optional[str] = None) -> None:
++        ids = self.visible_ids()
++        self.query_one("#nodes", NodeList).load(self.index, ids, select=select)
++        if select and select in ids:
++            self.current = select
++        elif ids:
++            self.current = self.query_one("#nodes", NodeList).current
++
++    def sync(self, subject: Optional[str] = None) -> None:
++        """Repaint the detail and neighbour panes.
++
++        `subject` forces what DETAIL shows. goto() passes it explicitly, because
++        the node you navigated to is not always the node the rail is highlighting:
++        with `--refs` off, a reference is absent from the rail entirely, so the
++        rail's cursor stays on the previous node. Deriving the subject from the
++        rail alone left DETAIL painting the old node on every drill into a
++        reference — the default invocation's central path.
++        """
++        if self._syncing:
++            return
++        self._syncing = True
++        try:
++            self._sync(subject)
++        finally:
++            self._syncing = False
++
++    def _sync(self, subject: Optional[str]) -> None:
++        neighbours = self.query_one("#neighbours", NeighbourPane)
++
++        # Reload the neighbour pane ONLY when the anchor node changes. Rebuilding
++        # it on every keystroke clears its options and drops the cursor, which
++        # makes the pane impossible to navigate — the first version did exactly
++        # that and `j` appeared to do nothing.
++        anchor = self.current
++        if anchor and getattr(neighbours, "anchor", None) != anchor:
++            neighbours.load(self.index, anchor)
++
++        if subject is None:
++            subject = self._pinned_subject
++        if subject is None:
++            focused = self.focused
++            if isinstance(focused, NeighbourPane) and focused.current:
++                # Browsing the neighbour list previews the row under the cursor.
++                subject = focused.current
++            elif isinstance(focused, NodeList) and focused.current:
++                subject = focused.current
++            else:
++                subject = self.current
++
++        detail = self.query_one("#detail", DetailPane)
++        if detail.subject != subject:
++            detail.show(self.index, subject)
++            # A new record starts at its top; otherwise the previous node's scroll
++            # offset silently hides the beginning of this one.
++            self.query_one("#detail-scroll").scroll_home(animate=False)
++        self.paint_header(anchor or subject)
++        self.paint_keymap()
++
++    def paint_header(self, anchor: Optional[str]) -> None:
++        """Header line. The current node id outranks the counts.
++
++        Below the 80-column floor the DETAIL pane is gone, so this line is the only
++        thing naming where you are — and the full form does not fit: at 60 columns
++        the id was pushed off the right edge, which is the exact loss narrow mode
++        exists to prevent. Narrow therefore drops the stats, not the id.
++        """
++        stats = f" · {self.index.graph_name or 'graph'}"
++        stats += f" · {len(self.visible_ids())}/{len(self.index.nodes)} nodes"
++        if self.active_types:
++            stats += f" · filter {len(self.active_types)} types"
++        if self.include_refs:
++            stats += " · refs"
++
++        identity = f"   {anchor}" if anchor else ""
++
++        # The id wins. It is measured against the real width and the stats are
++        # dropped whenever both will not fit — narrow terminals, but also an 80
++        # column terminal with a long node id, where the id was being ellipsized
++        # off the right edge and the header silently stopped saying where you
++        # were. Losing the id is the one thing this line must never do.
++        # Measure against the HEADER WIDGET's usable cells, not the screen's.
++        # #header carries `padding: 0 1`, so two columns never render text — and
++        # Rich's no_wrap/ellipsis does not survive Static.update's conversion to
++        # Textual Content, so an id that overflows by one or two cells does not
++        # ellipsize, it wraps onto an invisible second row of a height:1 widget
++        # and disappears entirely. Measured: 7 of 179 ids vanished at 80 columns.
++        header = self.query_one("#header", Static)
++        width = header.content_size.width or (self.size.width - 2)
++        text = Text(no_wrap=True, overflow="ellipsis")
++
++        if len("know") + len(stats) + len(identity) <= width:
++            text.append("know", style="bold")
++            text.append(stats, style="dim")
++            text.append(identity)
++        elif len("know") + len(identity) <= width:
++            text.append("know", style="bold")
++            text.append(identity)
++        elif anchor:
++            # Not even the brand fits beside the id. The whole line goes to the
++            # id, ellipsized by Text if it is still too long — a truncated id
++            # still tells you where you are; no id at all does not.
++            text.append(anchor)
++        else:
++            text.append("know", style="bold")
++
++        header.update(text)
++
++    #: The keymap line is the only discoverability surface that is always on
++    #: screen, so it must never be the thing that gets truncated. The long form
++    #: does not fit beside the pane name at the 80-column floor — measured, it
++    #: lost "quit" off the right edge — so it is swapped for a short form below
++    #: 100 columns rather than clipped.
++    KEYMAP_FULL = "  jk nav  ⏎ open  ⌫ back  ⇥ focus  / jump  t types  r refs  ? help  q quit"
++    KEYMAP_SHORT = "  jk ⏎ ⌫ ⇥  / jump  t types  r refs  ? help  q quit"
++
++    def focused_pane_name(self) -> str:
++        if isinstance(self.focused, NeighbourPane):
++            return "NEIGHBOURS"
++        scroll = self.query_one("#detail-scroll")
++        if self.focused is scroll or (
++            self.focused is not None and scroll in getattr(self.focused, "ancestors", [])
++        ):
++            return "DETAIL"
++        return "NODES"
++
++    def paint_keymap(self) -> None:
++        where = self.focused_pane_name()
++        text = Text(no_wrap=True, overflow="ellipsis")
++        text.append(where, style="bold")
++        wide = self.size.width >= 100
++        text.append(self.KEYMAP_FULL if wide else self.KEYMAP_SHORT, style="dim")
++        self.query_one("#keymap", Static).update(text)
++
++    # -- navigation -----------------------------------------------------------
++
++    def goto(self, node_id: Optional[str], push: bool = True) -> None:
++        if not node_id or not self.index.has(node_id):
++            if not node_id:
++                return
++        if push and self.current and self.current != node_id:
++            self.back_stack.append(self.current)
++        self.current = node_id
++
++        ids = self.visible_ids()
++        if node_id in ids:
++            self.query_one("#nodes", NodeList).load(self.index, ids, select=node_id)
++            self.query_one("#nodes", NodeList).focus()
++        # If the target is NOT in the rail — every reference when --refs is off,
++        # and anything outside an active type filter — focus stays where it is.
++        # Moving it to a rail whose cursor sits on a different node would both
++        # look wrong and make the rail's stale selection authoritative.
++
++        self._pinned_subject = node_id
++        self.sync(subject=node_id)
++
++    def action_enter_node(self) -> None:
++        focused = self.focused
++        if isinstance(focused, NeighbourPane):
++            target = focused.current
++        else:
++            target = self.query_one("#nodes", NodeList).current
++        if target:
++            self.goto(target)
++
++    def action_go_back(self) -> None:
++        if self.back_stack:
++            self.goto(self.back_stack.pop(), push=False)
++
++    #: Tab order. DETAIL is in the cycle because it scrolls: in a keyboard-only
++    #: app, a pane whose content overflows and which nothing can focus is content
++    #: the user cannot reach.
++    FOCUS_ORDER = ("#nodes", "#detail-scroll", "#neighbours")
++
++    def action_cycle_focus(self) -> None:
++        # Tab stays a priority binding so it cannot be swallowed by a pane, which
++        # means it must decline to act while an overlay owns the screen.
++        if len(self.screen_stack) > 1:
++            return
++
++        current = 0
++        for position, selector in enumerate(self.FOCUS_ORDER):
++            node = self.query_one(selector)
++            if node is self.focused or node in getattr(self.focused, "ancestors", []):
++                current = position
++                break
++        self.query_one(self.FOCUS_ORDER[(current + 1) % len(self.FOCUS_ORDER)]).focus()
++        self.sync()
++
++    def action_cursor_down(self) -> None:
++        self._cursor("action_cursor_down")
++
++    def action_cursor_up(self) -> None:
++        self._cursor("action_cursor_up")
++
++    def action_go_top(self) -> None:
++        self._cursor("action_first")
++
++    def action_go_bottom(self) -> None:
++        self._cursor("action_last")
++
++    #: OptionList cursor action -> the equivalent on a scroll container.
++    _SCROLL_EQUIVALENT = {
++        "action_cursor_down": "action_scroll_down",
++        "action_cursor_up": "action_scroll_up",
++        "action_first": "action_scroll_home",
++        "action_last": "action_scroll_end",
++    }
++
++    def _cursor(self, action: str) -> None:
++        # A real cursor keypress is the user choosing what to look at, so it
++        # releases the pin goto() set.
++        self._pinned_subject = None
++        target = self.focused
++        scroll = self.query_one("#detail-scroll")
++        if target is scroll or (target is not None and scroll in getattr(target, "ancestors", [])):
++            # j/k scroll the detail pane when it has focus, so the same keys mean
++            # the same thing in every pane.
++            getattr(scroll, self._SCROLL_EQUIVALENT[action])()
++            return
++        if not isinstance(target, (NodeList, NeighbourPane)):
++            target = self.query_one("#nodes", NodeList)
++        getattr(target, action)()
++        self.sync()
++
++    def on_option_list_option_highlighted(self, event) -> None:
++        if self._pinned_subject is not None:
++            # A late event from a programmatic repaint, not the user moving the
++            # cursor. The pin is authoritative — otherwise this overwrites
++            # `current` with the rail's row and the navigated-to node is lost,
++            # which is the same defect in a second place.
++            self.sync(subject=self._pinned_subject)
++            return
++        if isinstance(event.option_list, NodeList):
++            self.current = event.option_list.current
++        self.sync()
++
++    def on_option_list_option_selected(self, event) -> None:
++        self.action_enter_node()
++
++    # -- filters and overlays -------------------------------------------------
++
++    def action_toggle_refs(self) -> None:
++        self.include_refs = not self.include_refs
++        self.reload_list(select=self.current)
++        self.sync()
++
++    def action_filter_types(self) -> None:
++        active = self.active_types or self.index.all_types()
++
++        def applied(chosen):
++            if chosen is None:
++                return
++            self.active_types = list(chosen) if chosen else None
++            self.reload_list(select=self.current)
++            self.sync()
++
++        self.push_screen(TypeFilterOverlay(self.index.all_types(), active), applied)
++
++    def action_jump(self) -> None:
++        def jumped(node_id):
++            if node_id:
++                self.goto(node_id)
++
++        self.push_screen(JumpOverlay(self.index, sorted(self.index.nodes)), jumped)
++
++    def action_help(self) -> None:
++        self.push_screen(HelpOverlay())
+diff --git a/know/src/tui/model.py b/know/src/tui/model.py
+new file mode 100644
+index 0000000..e93b0f8
+--- /dev/null
++++ b/know/src/tui/model.py
+@@ -0,0 +1,222 @@
++"""
++Name: model.py
++One line: Read-only in-memory index of a know graph, plus the navigator's fuzzy matcher.
++
++Responsibilities:
++- Extract the full graph once through BaseVisualizer, keeping the source record per node
++- Answer one-hop "uses" and "used-by" questions with workflow ordering preserved
++- Apply the entity-type / reference view filter that the NODES list renders
++- Score node keys against a query string for the in-TUI fuzzy jump
++"""
++
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++from ..visualizers.base import BaseVisualizer
++
++
++class NavigatorSource(BaseVisualizer):
++    """Extract-only visualizer.
++
++    The navigator wants BaseVisualizer.extract()'s work — the horizon lookup, the
++    entity/reference walk, the `record` payload — but renders itself, so render()
++    hands the data straight back.
++    """
++
++    def render(self, data):
++        return data
++
++
++class GraphIndex:
++    """Everything the navigator reads, built once from a GraphManager.
++
++    The index is deliberately UNFILTERED. Type filters are a property of the NODES
++    list view, not of the graph: once you have navigated to a node you are shown its
++    complete one-hop neighbourhood, because hiding a real dependency behind a list
++    filter would misreport the graph. It is also the only arrangement in which
++    `--type feature` and a data-model detail pane can both work, which is the point
++    of the feature.
++    """
++
++    def __init__(self, graph_manager):
++        self.gm = graph_manager
++        data = NavigatorSource(graph_manager, include_refs=True).run()
++
++        self.graph_name: str = data.graph_name
++        self.nodes: Dict[str, Dict[str, Any]] = data.nodes
++        self.clusters: Dict[str, List[str]] = data.clusters
++
++        # One-hop neighbours come from GraphManager's NetworkX view rather than a
++        # second walk of the raw dict, so the navigator and `know graph up/down`
++        # can never disagree about what an edge is.
++        self._nx = graph_manager.build_nx_graph()
++
++    # -- node lookup ----------------------------------------------------------
++
++    def has(self, node_id: str) -> bool:
++        return node_id in self.nodes
++
++    def info(self, node_id: str) -> Dict[str, Any]:
++        """Node metadata, or a synthetic stub for an edge target with no entry.
++
++        A graph may name a dependency that was never declared as an entity or
++        reference. Those are real edges and must stay navigable, so they get a stub
++        marked `missing` rather than being dropped.
++        """
++        if node_id in self.nodes:
++            return self.nodes[node_id]
++        ntype, _, name = node_id.partition(":")
++        return {
++            "type": ntype,
++            "name": name or node_id,
++            "description": "",
++            "is_ref": True,
++            "record": {},
++            "missing": True,
++        }
++
++    def type_of(self, node_id: str) -> str:
++        return self.info(node_id).get("type", "")
++
++    def label_of(self, node_id: str) -> str:
++        return self.info(node_id).get("name", node_id)
++
++    # -- neighbours -----------------------------------------------------------
++
++    def uses(self, node_id: str) -> List[str]:
++        """Direct dependencies, workflow-ordered first, then the rest by name.
++
++        `depends_on_ordered` entries carry an `order` edge attribute written by
++        GraphManager.build_nx_graph(). Array order is significant for workflows, so
++        those sort by it; everything else sorts by (type, id) for a stable display.
++        """
++        out = self.gm.find_dependencies(node_id, recursive=False)
++        ordered: List[Tuple[int, str]] = []
++        plain: List[str] = []
++        for dep in out:
++            attrs = self._nx.get_edge_data(node_id, dep) or {}
++            if "order" in attrs:
++                ordered.append((attrs["order"], dep))
++            else:
++                plain.append(dep)
++        ordered.sort(key=lambda pair: pair[0])
++        plain.sort(key=lambda n: (self.type_of(n), n))
++        return [dep for _, dep in ordered] + plain
++
++    def used_by(self, node_id: str) -> List[str]:
++        """Direct dependents, sorted by (type, id)."""
++        out = self.gm.find_dependents(node_id, recursive=False)
++        return sorted(out, key=lambda n: (self.type_of(n), n))
++
++    def is_ordered_edge(self, from_id: str, to_id: str) -> bool:
++        return "order" in (self._nx.get_edge_data(from_id, to_id) or {})
++
++    # -- the NODES list view --------------------------------------------------
++
++    def all_types(self) -> List[str]:
++        """Every type present in the graph, entities before references."""
++        entity_types = sorted({t for t, i in self._typed() if not i})
++        ref_types = sorted({t for t, i in self._typed() if i})
++        return entity_types + ref_types
++
++    def _typed(self) -> List[Tuple[str, bool]]:
++        return [(n["type"], bool(n.get("is_ref"))) for n in self.nodes.values()]
++
++    def visible(
++        self,
++        types: Optional[Sequence[str]] = None,
++        include_refs: bool = False,
++    ) -> List[str]:
++        """Node ids for the NODES list, sorted by (type, name).
++
++        `types` is the resolved entity-type filter — the same tuple
++        `_resolve_viz_types` hands the other viz subcommands. `include_refs` mirrors
++        `--refs`.
++
++        The rule is copied from BaseVisualizer.extract() rather than improved on,
++        because the brief requires these filters behave identically to the rest of
++        `viz`. That means, precisely:
++
++            references are gated by `include_refs` FIRST, and only then by type
++
++        so `--type data-model` alone yields nothing and needs `--refs` too, exactly
++        as `viz tree --type data-model` yields nothing today. An earlier version of
++        this method filtered by type first and so showed 11 nodes where the shared
++        extract path shows 0 — a divergence in the one behaviour the brief pinned.
++        If this rule is ever judged wrong, change it in BaseVisualizer.extract() so
++        every visualizer moves together, not here.
++        """
++        wanted = set(types) if types else None
++        out = []
++        for node_id, info in self.nodes.items():
++            if info.get("is_ref") and not include_refs:
++                continue
++            if wanted is not None and info["type"] not in wanted:
++                continue
++            out.append(node_id)
++        return sorted(
++            out,
++            key=lambda n: (self.nodes[n]["type"], self.nodes[n]["name"].lower(), n),
++        )
++
++
++# -- fuzzy jump ---------------------------------------------------------------
++
++
++def fuzzy_score(query: str, candidate: str) -> Optional[int]:
++    """Score a candidate against a query, higher is better, None means no match.
++
++    Subsequence matching in the fzf idiom, deliberately simple and dependency-free:
++    iterfzf drives the external fzf binary, which cannot run inside a Textual
++    alt-screen app.
++
++    Ranking, strongest first:
++        exact              1000
++        prefix              800 - length penalty
++        contiguous run      600 - offset penalty
++        subsequence         400 - gap penalty
++    """
++    if not query:
++        return 0
++    q = query.lower()
++    c = candidate.lower()
++
++    if q == c:
++        return 1000
++    if c.startswith(q):
++        return 800 - min(len(c) - len(q), 199)
++    idx = c.find(q)
++    if idx >= 0:
++        return 600 - min(idx, 199)
++
++    # Subsequence: every query char in order, penalised by how spread out it is.
++    pos = 0
++    first = None
++    gaps = 0
++    for ch in q:
++        found = c.find(ch, pos)
++        if found < 0:
++            return None
++        if first is None:
++            first = found
++        else:
++            gaps += found - pos
++        pos = found + 1
++    return 400 - min(gaps + (first or 0), 399)
++
++
++def fuzzy_rank(query: str, candidates: Sequence[str], labels: Optional[Dict[str, str]] = None,
++               limit: int = 200) -> List[str]:
++    """Rank candidates by the best score of their id or their display name."""
++    labels = labels or {}
++    scored: List[Tuple[int, str]] = []
++    for cand in candidates:
++        best = fuzzy_score(query, cand)
++        label = labels.get(cand)
++        if label:
++            alt = fuzzy_score(query, label)
++            if alt is not None and (best is None or alt > best):
++                best = alt
++        if best is not None:
++            scored.append((best, cand))
++    scored.sort(key=lambda pair: (-pair[0], pair[1]))
++    return [cand for _, cand in scored[:limit]]
+diff --git a/know/src/tui/navigator.tcss b/know/src/tui/navigator.tcss
+new file mode 100644
+index 0000000..ceaa779
+--- /dev/null
++++ b/know/src/tui/navigator.tcss
+@@ -0,0 +1,123 @@
++/*
++ * Name: navigator.tcss
++ * One line: Layout, borders and focus styling for the know graph navigator.
++ *
++ * Responsibilities:
++ * - Block the three panes on the cell grid, holding the 80x24 floor
++ * - Mark the focused pane by border style and title weight, never by hue alone
++ * - Hide the right column below 80 columns instead of truncating it
++ *
++ * NO COLOUR VALUES LIVE HERE. Node colour comes from theme.py rich_style via
++ * widgets.style_for(), so a node reads the same in `viz tree`, `viz dot` and the
++ * navigator, inherits the user's terminal palette, and degrades under NO_COLOR.
++ * Painting backgrounds here would fight a light terminal.
++ */
++
++Screen {
++    layout: vertical;
++}
++
++#header {
++    height: 1;
++    padding: 0 1;
++}
++
++#keymap {
++    height: 1;
++    padding: 0 1;
++}
++
++#body {
++    height: 1fr;
++}
++
++#nodes {
++    width: 34;
++    height: 1fr;
++    border: round $panel;
++    padding: 0 1;
++}
++
++#right {
++    width: 1fr;
++    height: 1fr;
++}
++
++/* The border and scrolling live on the CONTAINER, not on the Static inside it.
++   A Static is not a scrollable container, so `overflow-y: auto` on #detail did
++   nothing and long records clipped silently at the 80x24 floor. */
++#detail-scroll {
++    height: 1fr;
++    border: round $panel;
++    padding: 0 1;
++    overflow-y: auto;
++}
++
++#detail {
++    height: auto;
++    width: 1fr;
++}
++
++#neighbours {
++    height: 1fr;
++    border: round $panel;
++    padding: 0 1;
++}
++
++/* Focus is marked twice over: a heavier border weight AND an accent hue, never
++   hue alone. `heavy` is used rather than `thick` because thick renders as solid
++   blocks, which reads as a different drawing style beside the round panes;
++   round/heavy are two weights of one box-drawing family. */
++#nodes:focus, #neighbours:focus, #detail-scroll:focus, #detail-scroll:focus-within {
++    border: heavy $accent;
++}
++
++#nodes:focus > .option-list--option-highlighted,
++#neighbours:focus > .option-list--option-highlighted {
++    text-style: bold reverse;
++}
++
++/* Below the 80-column floor the right column is dropped rather than squeezed.
++   The header keeps naming the current node, so nothing vanishes silently. */
++#body.narrow #right {
++    display: none;
++}
++
++#body.narrow #nodes {
++    width: 1fr;
++}
++
++/* Overlays: one box-drawing style throughout, same round border as the panes. */
++JumpOverlay, TypeFilterOverlay, HelpOverlay {
++    align: center middle;
++}
++
++#jump-box, #type-box, #help-box {
++    width: 70%;
++    max-width: 76;
++    height: auto;
++    max-height: 80%;
++    border: round $accent;
++    background: $surface;
++    padding: 0 1;
++}
++
++#jump-title, #type-title {
++    height: 1;
++}
++
++#jump-results {
++    height: auto;
++    max-height: 16;
++    border: none;
++}
++
++#type-list {
++    height: auto;
++    max-height: 18;
++    border: none;
++}
++
++#help-body {
++    height: auto;
++}
+diff --git a/know/src/tui/widgets.py b/know/src/tui/widgets.py
+new file mode 100644
+index 0000000..ac2418a
+--- /dev/null
++++ b/know/src/tui/widgets.py
+@@ -0,0 +1,542 @@
++"""
++Name: widgets.py
++One line: The four panes and three overlays of the know graph navigator.
++
++Responsibilities:
++- Render node rows in the shared visualizer theme colours, not in local colours
++- Render an entity's or a reference's full record in the detail pane
++- Render a node's one-hop neighbourhood as a navigable, grouped list
++- Provide the fuzzy-jump, type-filter and help overlays
++"""
++
++from typing import Any, Callable, Dict, List, Optional, Sequence
++
++from rich.text import Text
++from textual.app import ComposeResult
++from textual.binding import Binding
++from textual.containers import Vertical
++from textual.screen import ModalScreen
++from textual.widgets import Input, OptionList, SelectionList, Static
++from textual.widgets.option_list import Option
++from textual.widgets.selection_list import Selection
++
++from ..visualizers.theme import get_color
++from .model import GraphIndex, fuzzy_rank
++
++# Width of the type column in a list row. Types are ellipsized to keep the name
++# column aligned; the rail is 34 cells at the 80-column floor.
++TYPE_W = 9
++
++
++def _ellipsize(text: str, width: int) -> str:
++    if len(text) <= width:
++        return text.ljust(width)
++    return text[: width - 1] + "…"
++
++
++def row_budget(widget, fallback: int) -> int:
++    """Cells a single row may actually occupy in `widget`.
++
++    `content_size.width` does NOT deduct the vertical scrollbar — measured at 30 on
++    a pane whose rows render into 28 — so rows sized from it wrap by exactly the
++    scrollbar width. The gutter is reserved unconditionally rather than only when
++    the scrollbar is visible, so the rows do not reflow the moment a list becomes
++    long enough to scroll.
++    """
++    width = widget.content_size.width
++    if width <= 0:
++        width = fallback
++    return max(8, width - (widget.scrollbar_size_vertical or 2))
++
++
++def style_for(index: GraphIndex, node_id: str) -> str:
++    """The Rich style for a node, from the shared visualizer theme.
++
++    Colour is taken from theme.py rather than defined here so that a node reads the
++    same in `viz tree`, `viz dot` and the navigator. These are ANSI style names, so
++    they inherit the user's terminal palette and degrade correctly under NO_COLOR.
++    """
++    return get_color(index.type_of(node_id))["rich_style"]
++
++
++def row_text(index: GraphIndex, node_id: str, marker: str = " ",
++             width: Optional[int] = None) -> Text:
++    """One list row: gutter marker, dim type column, themed name.
++
++    One row must be exactly one line. Textual's OptionList has no wrap control and
++    renders a prompt at pane width, so Rich's `no_wrap`/`overflow` do not survive
++    the conversion — measured, long feature names spilled onto a second line and the
++    rail became unscannable. The row is therefore budgeted here: pass the pane's
++    content width and the name is ellipsized to what is left after the marker and
++    the type column.
++    """
++    info = index.info(node_id)
++    text = Text(no_wrap=True, overflow="ellipsis")
++    text.append(marker)
++    text.append(_ellipsize(info.get("type", ""), TYPE_W) + " ", style="dim")
++
++    name = info.get("name", node_id)
++    if width is not None:
++        budget = max(4, width - len(marker) - TYPE_W - 1)
++        if len(name) > budget:
++            name = name[: budget - 1] + "…"
++    text.append(name, style=style_for(index, node_id))
++
++    if info.get("missing") and width is None:
++        text.append("  (not declared)", style="dim italic")
++    return text
++
++
++SELECTED = "▌"
++UNSELECTED = " "
++
++#: Sentinel for "this pane has never been painted", distinct from "painted, and
++#: the subject is None". Without it an empty filter view never gets a first paint.
++UNPAINTED = object()
++
++
++class MarkedList(OptionList):
++    """An OptionList that draws a `▌` in the gutter of the highlighted row.
++
++    Selection must not depend on the background tint alone. Textual does honour
++    NO_COLOR — it swaps in a monochrome theme — but a monochrome highlight is a
++    grey block, which is exactly the "thin tint" the design pass rules out as a
++    sole focus signal. The gutter glyph is a second, achromatic channel.
++
++    Only the two affected rows are rebuilt per cursor move, so this costs nothing
++    on a long list.
++    """
++
++    #: Row budget used for the options currently loaded, so the app can tell
++    #: whether a resize actually needs a rebuild.
++    row_width: int = 0
++
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        # One prompt-builder per option index; None for non-selectable rows.
++        self._builders: List[Optional[Callable[[str], Text]]] = []
++        self._marked: Optional[int] = None
++
++    def _reset_marks(self, builders: Sequence[Optional[Callable[[str], Text]]]) -> None:
++        self._builders = list(builders)
++        self._marked = None
++
++    def _draw_mark(self, position: Optional[int], marker: str) -> None:
++        if position is None or not (0 <= position < len(self._builders)):
++            return
++        builder = self._builders[position]
++        if builder is None:
++            return
++        try:
++            self.replace_option_prompt_at_index(position, builder(marker))
++        except Exception:
++            # A rebuild racing a reload is not worth crashing the app over; the
++            # next cursor move repaints it.
++            pass
++
++    def watch_highlighted(self, current) -> None:
++        # OptionList's own watcher takes the new value only; match its arity or
++        # Textual calls this with the wrong argument count and the app dies on
++        # the first cursor move.
++        parent_watch = getattr(super(), "watch_highlighted", None)
++        if parent_watch is not None:
++            parent_watch(current)
++        if self._marked == current:
++            return
++        self._draw_mark(self._marked, UNSELECTED)
++        self._draw_mark(current, SELECTED)
++        self._marked = current
++
++
++class NodeList(MarkedList):
++    """The left rail: every node in the current filter view."""
++
++    def content_width(self, fallback: int = 30) -> int:
++        """Cells available to a row. Falls back before the first layout pass."""
++        return row_budget(self, fallback)
++
++    def load(self, index: GraphIndex, node_ids: Sequence[str],
++             select: Optional[str] = None) -> None:
++        self.clear_options()
++        self.row_width = self.content_width()
++        width = self.row_width
++        builders = [
++            (lambda marker, nid=nid: row_text(index, nid, marker, width))
++            for nid in node_ids
++        ]
++        self._reset_marks(builders)
++        self.add_options(
++            [Option(builders[i](UNSELECTED), id=nid)
++             for i, nid in enumerate(node_ids)]
++        )
++        if node_ids:
++            target = 0
++            if select and select in node_ids:
++                target = list(node_ids).index(select)
++            self.highlighted = target
++
++    @property
++    def current(self) -> Optional[str]:
++        if self.highlighted is None:
++            return None
++        try:
++            return self.get_option_at_index(self.highlighted).id
++        except Exception:
++            return None
++
++
++class NeighbourPane(MarkedList):
++    """The lower-right pane: one-hop uses and used-by, grouped and navigable.
++
++    Option ids are direction-prefixed (`u:` / `d:`) because the same node can in
++    principle appear on both sides, and OptionList ids must be unique.
++    """
++
++    #: Node this pane is currently showing the neighbourhood of. The app compares
++    #: against it so the pane is rebuilt only when the anchor moves.
++    anchor: Optional[str] = None
++
++    def content_width(self, fallback: int = 44) -> int:
++        return row_budget(self, fallback)
++
++    def load(self, index: GraphIndex, node_id: str) -> None:
++        self.clear_options()
++        self.anchor = node_id
++        self.row_width = self.content_width()
++        options: List[Option] = []
++        builders: List[Optional[Callable[[str], Text]]] = []
++
++        def section(label: str, count: int) -> None:
++            options.append(Option(self._header(label, count), disabled=True))
++            builders.append(None)
++
++        def nothing() -> None:
++            options.append(Option(Text("   nothing", style="dim"), disabled=True))
++            builders.append(None)
++
++        uses = index.uses(node_id)
++        section("USES ▸", len(uses))
++        if uses:
++            self._group(index, node_id, uses, "u", options, builders)
++        else:
++            nothing()
++
++        used_by = index.used_by(node_id)
++        section("USED-BY ◂", len(used_by))
++        if used_by:
++            self._group(index, node_id, used_by, "d", options, builders)
++        else:
++            nothing()
++
++        self._reset_marks(builders)
++        self.add_options(options)
++
++        # Land the cursor on the first real neighbour, not on a section header.
++        # Without this the pane opens with no highlight and the first `j` is spent
++        # acquiring one.
++        for idx, option in enumerate(options):
++            if not option.disabled:
++                self.highlighted = idx
++                break
++
++    @staticmethod
++    def _header(label: str, count: int) -> Text:
++        text = Text()
++        text.append(label, style="bold")
++        text.append(f"  {count}", style="dim")
++        return text
++
++    def _group(self, index: GraphIndex, origin: str, node_ids: Sequence[str],
++               prefix: str, options: List[Option],
++               builders: List[Optional[Callable[[str], Text]]]) -> None:
++        """Append one option per neighbour, with a rebuildable prompt.
++
++        The builder is kept so the gutter mark can be redrawn on a cursor move
++        without rebuilding the whole pane.
++        """
++        for position, nid in enumerate(node_ids, start=1):
++            ordered = prefix == "u" and index.is_ordered_edge(origin, nid)
++
++            def build(marker: str, nid=nid, ordered=ordered, position=position) -> Text:
++                text = Text(no_wrap=True, overflow="ellipsis")
++                text.append(marker)
++                used = len(marker) + 1
++                text.append(" ")
++                if ordered:
++                    # Workflow step: array order is meaningful, so show position.
++                    step = f"{position}. "
++                    text.append(step, style="bold")
++                    used += len(step)
++                text.append_text(
++                    row_text(index, nid, width=max(8, self.row_width - used))
++                )
++                return text
++
++            options.append(Option(build(UNSELECTED), id=f"{prefix}:{nid}"))
++            builders.append(build)
++
++    @property
++    def current(self) -> Optional[str]:
++        if self.highlighted is None:
++            return None
++        try:
++            raw = self.get_option_at_index(self.highlighted).id
++        except Exception:
++            return None
++        if not raw or ":" not in raw:
++            return None
++        return raw.split(":", 1)[1]
++
++
++class DetailPane(Static):
++    """The upper-right pane: the focused node's full record.
++
++    For a `data-model` reference this is the point of the whole feature — the
++    description is rendered in full as the primary content, wrapped to the pane,
++    not truncated to a list row.
++    """
++
++    #: Plain text of the content last handed to update(). This is BOOKKEEPING, not
++    #: evidence: it holds the full text whether or not the pane actually displays
++    #: it, so a test asserting on it cannot see clipping. Tests that claim the
++    #: payload is visible must read the composited screen instead.
++    rendered_text: str = ""
++
++    #: Node currently displayed, so the app can avoid needless repaints and know
++    #: when to reset the scroll offset. It starts at UNPAINTED rather than None so
++    #: that an EMPTY filter view still gets its first paint: the app's repaint
++    #: guard compares subject against the requested node, and with None on both
++    #: sides `show(index, None)` was never called, leaving a blank pane with no
++    #: explanation instead of "no selection".
++    subject: Any = UNPAINTED
++
++    def _paint(self, text: Text) -> None:
++        self.rendered_text = text.plain
++        self.update(text)
++
++    def show(self, index: GraphIndex, node_id: Optional[str]) -> None:
++        self.subject = node_id
++        if not node_id:
++            self._paint(Text("no selection", style="dim"))
++            return
++
++        info = index.info(node_id)
++        record: Any = info.get("record")
++        text = Text()
++
++        text.append(node_id + "\n", style=style_for(index, node_id))
++        kind = "REFERENCE" if info.get("is_ref") else "ENTITY"
++        text.append(kind, style="dim")
++        if info.get("missing"):
++            text.append("   not declared in this graph", style="dim italic")
++        text.append("\n\n")
++
++        name = info.get("name", "")
++        if name and name != node_id.partition(":")[2]:
++            text.append(name + "\n\n", style="bold")
++
++        if isinstance(record, dict):
++            # Primary content: the description blob, in full.
++            description = record.get("description") or info.get("description") or ""
++            if description:
++                text.append(description + "\n", style="")
++            else:
++                text.append("no description\n", style="dim")
++
++            # Everything else the record carries. Reference payloads are not
++            # uniform — this graph's references also use commits, files, modules,
++            # classes, packages, status and file_path — so render what is present.
++            extras = [(k, v) for k, v in sorted(record.items())
++                      if k not in ("description", "name")]
++            if extras:
++                text.append("\n")
++                for key, value in extras:
++                    text.append(f"{key.upper()}  ", style="dim")
++                    text.append(self._flatten(value) + "\n")
++
++        elif isinstance(record, list):
++            # A reference may be a bare list — every `implementation:*` in this
++            # repo's graph is one. Render the items; they are usually node ids.
++            if record:
++                plural = "entry" if len(record) == 1 else "entries"
++                text.append(f"{len(record)} {plural}\n\n", style="dim")
++                for item in record:
++                    text.append("  " + self._flatten(item) + "\n")
++            else:
++                text.append("empty list\n", style="dim")
++
++        elif record not in (None, ""):
++            text.append(str(record) + "\n")
++
++        else:
++            description = info.get("description") or ""
++            text.append(description + "\n" if description
++                        else "no description\n", style="" if description else "dim")
++
++        phase, status = info.get("phase", ""), info.get("status", "")
++        if phase or status:
++            text.append("\n")
++            if phase:
++                text.append("HORIZON  ", style="dim")
++                text.append(phase + "  ")
++            if status:
++                text.append("STATUS  ", style="dim")
++                text.append(status)
++            text.append("\n")
++
++        self._paint(text)
++
++    @staticmethod
++    def _flatten(value: Any) -> str:
++        if isinstance(value, list):
++            return ", ".join(str(v) for v in value) if value else "—"
++        if isinstance(value, dict):
++            return ", ".join(f"{k}={v}" for k, v in value.items()) if value else "—"
++        return str(value)
++
++
++class JumpOverlay(ModalScreen):
++    """Fuzzy jump to any node by key or name.
++
++    Not iterfzf: that spawns the external fzf binary and takes the terminal, which
++    cannot happen inside a running alt-screen app. The scorer lives in model.py.
++    """
++
++    BINDINGS = [("escape", "dismiss_overlay", "close")]
++
++    def __init__(self, index: GraphIndex, node_ids: Sequence[str]):
++        super().__init__()
++        self.index = index
++        self.node_ids = list(node_ids)
++        self.labels = {nid: index.label_of(nid) for nid in self.node_ids}
++
++    def compose(self) -> ComposeResult:
++        with Vertical(id="jump-box"):
++            yield Static(Text("JUMP TO NODE", style="bold"), id="jump-title")
++            yield Input(placeholder="type to filter…", id="jump-input")
++            yield OptionList(id="jump-results")
++
++    def on_mount(self) -> None:
++        self._refresh("")
++        self.query_one("#jump-input", Input).focus()
++
++    def _refresh(self, query: str) -> None:
++        results = self.query_one("#jump-results", OptionList)
++        results.clear_options()
++        matches = fuzzy_rank(query, self.node_ids, self.labels, limit=200)
++        results.add_options(
++            [Option(row_text(self.index, nid), id=nid) for nid in matches]
++        )
++        if matches:
++            results.highlighted = 0
++
++    def on_input_changed(self, event: Input.Changed) -> None:
++        self._refresh(event.value)
++
++    def on_input_submitted(self) -> None:
++        results = self.query_one("#jump-results", OptionList)
++        if results.highlighted is not None:
++            try:
++                self.dismiss(results.get_option_at_index(results.highlighted).id)
++                return
++            except Exception:
++                pass
++        self.dismiss(None)
++
++    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
++        self.dismiss(event.option.id)
++
++    def action_dismiss_overlay(self) -> None:
++        self.dismiss(None)
++
++    def key_down(self) -> None:
++        self.query_one("#jump-results", OptionList).action_cursor_down()
++
++    def key_up(self) -> None:
++        self.query_one("#jump-results", OptionList).action_cursor_up()
++
++
++class TypeFilterOverlay(ModalScreen):
++    """Live entity-type checklist.
++
++    A `--from`/`--to` level range resolves to a set of entity types, so it seeds
++    this checklist rather than getting a control of its own. One filter mechanism,
++    not two that can disagree.
++    """
++
++    BINDINGS = [
++        Binding("escape", "dismiss_overlay", "close"),
++        # PRIORITY, unlike the jump overlay's enter. SelectionList is an OptionList
++        # subclass and binds enter to its own select action, consuming the key
++        # before a screen binding is consulted — so a plain binding here was dead
++        # and the checklist could only ever be cancelled, never applied. Priority
++        # is safe here precisely because this overlay contains no text input.
++        Binding("enter", "apply", "apply", priority=True),
++    ]
++
++    def __init__(self, all_types: Sequence[str], active: Sequence[str]):
++        super().__init__()
++        self.all_types = list(all_types)
++        self.active = set(active)
++
++    def compose(self) -> ComposeResult:
++        with Vertical(id="type-box"):
++            yield Static(
++                Text("FILTER BY TYPE", style="bold")
++                + Text("   space toggles, enter applies, esc cancels", style="dim"),
++                id="type-title",
++            )
++            yield SelectionList(
++                *[
++                    Selection(Text(t, style=get_color(t)["rich_style"]), t, t in self.active)
++                    for t in self.all_types
++                ],
++                id="type-list",
++            )
++
++    def on_mount(self) -> None:
++        self.query_one("#type-list", SelectionList).focus()
++
++    def action_apply(self) -> None:
++        self.dismiss(list(self.query_one("#type-list", SelectionList).selected))
++
++    def action_dismiss_overlay(self) -> None:
++        self.dismiss(None)
++
++
++class HelpOverlay(ModalScreen):
++    """The full keymap. Reachable by keyboard, dismissed by keyboard."""
++
++    BINDINGS = [
++        ("escape", "dismiss_overlay", "close"),
++        ("question_mark", "dismiss_overlay", "close"),
++        ("q", "dismiss_overlay", "close"),
++    ]
++
++    ROWS = [
++        ("j / down", "next row"),
++        ("k / up", "previous row"),
++        ("g / G", "top / bottom"),
++        ("tab", "move focus: NODES → NEIGHBOURS"),
++        ("enter", "go to the selected node"),
++        ("backspace", "back"),
++        ("/", "fuzzy jump to any node"),
++        ("t", "filter by entity type"),
++        ("r", "show / hide reference nodes"),
++        ("?", "this help"),
++        ("esc", "close an overlay, or quit"),
++        ("q", "quit"),
++    ]
++
++    def compose(self) -> ComposeResult:
++        text = Text()
++        text.append("KEYS\n\n", style="bold")
++        for key, what in self.ROWS:
++            text.append("  " + key.ljust(12), style="bold")
++            text.append(what + "\n")
++        text.append("\nRead-only. The navigator never writes to the graph.\n", style="dim")
++        with Vertical(id="help-box"):
++            yield Static(text, id="help-body")
++
++    def action_dismiss_overlay(self) -> None:
++        self.dismiss(None)
+diff --git a/know/src/visualizers/base.py b/know/src/visualizers/base.py
+index b336c4d..4858031 100644
+--- a/know/src/visualizers/base.py
++++ b/know/src/visualizers/base.py
+@@ -77,6 +77,10 @@ class BaseVisualizer(ABC):
+                         "is_ref": False,
+                         "phase": phase_info.get("phase", ""),
+                         "status": phase_info.get("status", ""),
++                        # Full source record, raw. Additive: consumers that do not
++                        # know about it are unaffected. The TUI navigator reads it
++                        # to render fields this flat shape does not carry.
++                        "record": edata,
+                     }
+ 
+         # Collect reference nodes
+@@ -91,8 +95,18 @@ class BaseVisualizer(ABC):
+                         nodes[rid] = {
+                             "type": rtype,
+                             "name": label,
++                            # Deliberately left empty: several visualizers surface
++                            # `description` as a tooltip, and populating it here
++                            # would change their output. The payload travels in
++                            # `record` instead, which nothing else reads.
+                             "description": "",
+                             "is_ref": True,
++                            # The RAW payload, whatever shape it is. References are
++                            # not all dicts: in this repo's own graph 29 of 115 are
++                            # JSON lists (every `implementation:*`). Coercing a
++                            # non-dict to {} here silently discarded a quarter of
++                            # the references' contents.
++                            "record": rdata,
+                         }
+ 
+         # Collect edges (only between included nodes)
+diff --git a/know/src/visualizers/theme.py b/know/src/visualizers/theme.py
+index ccce80b..7239c0e 100644
+--- a/know/src/visualizers/theme.py
++++ b/know/src/visualizers/theme.py
+@@ -7,6 +7,7 @@ ENTITY_COLORS = {
+     "user":       {"fill": "#e8f5e9", "stroke": "#388e3c", "rich_style": "bold green",       "text_color": "#000"},
+     "objective":  {"fill": "#fff3e0", "stroke": "#e65100", "rich_style": "bold dark_orange",  "text_color": "#000"},
+     "feature":    {"fill": "#e1f5ff", "stroke": "#0288d1", "rich_style": "bold cyan",         "text_color": "#000"},
++    "workflow":   {"fill": "#ede7f6", "stroke": "#4527a0", "rich_style": "bold bright_magenta", "text_color": "#000"},
+     "action":     {"fill": "#fff9c4", "stroke": "#f57f17", "rich_style": "bold yellow",       "text_color": "#000"},
+     "component":  {"fill": "#f3e5f5", "stroke": "#7b1fa2", "rich_style": "bold magenta",      "text_color": "#000"},
+     "operation":  {"fill": "#f1f8e9", "stroke": "#558b2f", "rich_style": "bold bright_green",  "text_color": "#000"},
+@@ -26,7 +27,8 @@ ENTITY_COLORS = {
+ # Graphviz node shapes by entity type
+ DOT_SHAPES = {
+     "project": "house", "user": "oval", "objective": "hexagon",
+-    "feature": "box", "action": "parallelogram", "component": "component",
++    "feature": "box", "workflow": "hexagon", "action": "parallelogram",
++    "component": "component",
+     "operation": "cds",
+     "module": "box3d", "package": "folder", "class": "record",
+     "function": "ellipse", "interface": "diamond", "layer": "tab",
+diff --git a/know/tests/test_tui.py b/know/tests/test_tui.py
+new file mode 100644
+index 0000000..88db94b
+--- /dev/null
++++ b/know/tests/test_tui.py
+@@ -0,0 +1,800 @@
++"""
++Name: test_tui.py
++One line: Tests for the `know viz tui` graph navigator — index, fuzzy jump, app, CLI guard.
++
++Responsibilities:
++- Prove GraphIndex answers one-hop neighbour questions and preserves workflow order
++- Prove a reference's full payload survives extraction (the base.py `record` fix)
++- Drive the real app through a Textual pilot rather than asserting on internals
++- Prove the CLI refuses to launch without a TTY
++
++The fixture graph deliberately contains a workflow with `depends_on_ordered` and a
++multi-field data-model reference. This repository's own spec-graph has neither, so
++without them these paths would never be exercised.
++"""
++
++import json
++
++import pytest
++from click.testing import CliRunner
++
++from src.graph import GraphManager
++from src.tui.model import GraphIndex, fuzzy_rank, fuzzy_score
++
++
++FIXTURE = {
++    "meta": {
++        "version": "1.0.0",
++        "project": {"name": "fixture-project"},
++        "horizons": {"now": {"feature:checkout": {"status": "delivered"}}},
++    },
++    "entities": {
++        "user": {"shopper": {"name": "Shopper", "description": "Buys things"}},
++        "objective": {"sell": {"name": "Sell", "description": "Move product"}},
++        "feature": {
++            "checkout": {"name": "Checkout", "description": "Take money"},
++            "search": {"name": "Search", "description": "Find product"},
++        },
++        "workflow": {
++            "purchase": {"name": "Purchase", "description": "Ordered buy flow"}
++        },
++        "action": {
++            "cart": {"name": "Add To Cart", "description": ""},
++            "pay": {"name": "Pay", "description": ""},
++            "confirm": {"name": "Confirm", "description": ""},
++        },
++        "component": {"ledger": {"name": "Ledger", "description": ""}},
++    },
++    "references": {
++        "data-model": {
++            "order": {
++                "description": "Order schema: id, line items, totals, tax, status.",
++                "status": "stable",
++                "files": ["models/order.py", "models/line_item.py"],
++                "modules": ["billing"],
++            }
++        },
++        "acceptance-criterion": {
++            "pays": {"description": "A shopper can complete a purchase."}
++        },
++        # A reference whose payload is a bare LIST, not a dict. Every
++        # `implementation:*` in this repo's real graph has this shape — 29 of its
++        # 115 references — and the first version of the fixture had none, so
++        # nothing caught the detail pane dropping them entirely.
++        "implementation": {
++            "checkout-impl": ["graph-link:src.billing", "graph-link:src.cart"]
++        },
++    },
++    "graph": {
++        "user:shopper": {"depends_on": ["objective:sell"]},
++        "objective:sell": {"depends_on": ["feature:checkout", "feature:search"]},
++        "feature:checkout": {
++            "depends_on": [
++                "workflow:purchase",
++                "data-model:order",
++                "acceptance-criterion:pays",
++                "implementation:checkout-impl",
++            ]
++        },
++        # Array order is significant and must survive into the neighbour pane.
++        "workflow:purchase": {
++            "depends_on_ordered": ["action:cart", "action:pay", "action:confirm"],
++            "depends_on": ["component:ledger"],
++        },
++    },
++}
++
++
++@pytest.fixture
++def graph_path(tmp_path):
++    path = tmp_path / "spec-graph.json"
++    path.write_text(json.dumps(FIXTURE))
++    return path
++
++
++@pytest.fixture
++def index(graph_path):
++    return GraphIndex(GraphManager(str(graph_path)))
++
++
++# -- GraphIndex ---------------------------------------------------------------
++
++
++def test_index_loads_entities_and_references(index):
++    assert index.graph_name == "fixture-project"
++    assert index.has("feature:checkout")
++    assert index.has("workflow:purchase")
++    assert index.has("data-model:order")
++    assert index.type_of("data-model:order") == "data-model"
++    assert index.info("data-model:order")["is_ref"] is True
++    assert index.info("feature:checkout")["is_ref"] is False
++
++
++def test_index_carries_horizon_and_status(index):
++    info = index.info("feature:checkout")
++    assert info["phase"] == "now"
++    assert info["status"] == "delivered"
++
++
++def test_uses_is_one_hop_not_recursive(index):
++    uses = index.uses("objective:sell")
++    assert set(uses) == {"feature:checkout", "feature:search"}
++    # action:cart is two hops away via feature:checkout -> workflow:purchase.
++    assert "action:cart" not in uses
++
++
++def test_used_by_is_the_reverse_direction(index):
++    assert index.used_by("feature:checkout") == ["objective:sell"]
++    assert index.used_by("user:shopper") == []
++
++
++def test_ordered_workflow_dependencies_keep_array_order(index):
++    uses = index.uses("workflow:purchase")
++    ordered = [n for n in uses if n.startswith("action:")]
++    assert ordered == ["action:cart", "action:pay", "action:confirm"]
++    # Ordered steps come before unordered ones, and are marked as ordered.
++    assert uses.index("action:cart") < uses.index("component:ledger")
++    assert index.is_ordered_edge("workflow:purchase", "action:pay") is True
++    assert index.is_ordered_edge("workflow:purchase", "component:ledger") is False
++
++
++def test_reference_record_carries_every_field(index):
++    """Regression for the base.py gap: extract() hardcoded description="" on
++    references, discarding the payload the detail pane exists to show."""
++    record = index.info("data-model:order")["record"]
++    assert record["description"].startswith("Order schema")
++    assert record["status"] == "stable"
++    assert record["files"] == ["models/order.py", "models/line_item.py"]
++    assert record["modules"] == ["billing"]
++
++
++def test_list_shaped_reference_record_survives(index):
++    """A reference payload may be a bare list, not a dict.
++
++    An earlier version coerced any non-dict payload to {}, which discarded 29 of
++    the 115 references in this repository's own graph without a trace.
++    """
++    record = index.info("implementation:checkout-impl")["record"]
++    assert record == ["graph-link:src.billing", "graph-link:src.cart"]
++
++
++def test_visible_matches_viz_filter_semantics(graph_path, index):
++    """Pinned against the shared extract path, not against itself.
++
++    The earlier version of this test asserted `--type data-model` alone returns the
++    reference, which is what the navigator did but NOT what viz tree/dot/d3/html/
++    mermaid/fzf do. It pinned a divergence as if it were parity.
++    """
++    from src.tui.model import NavigatorSource
++
++    everything = index.visible(include_refs=True)
++    entities_only = index.visible()
++    assert len(everything) > len(entities_only)
++    assert "data-model:order" in everything
++    assert "data-model:order" not in entities_only
++
++    features = index.visible(types=("feature",))
++    assert set(features) == {"feature:checkout", "feature:search"}
++
++    def via_extract(types, refs):
++        data = NavigatorSource(GraphManager(str(graph_path)), entity_types=types,
++                               include_refs=refs).run()
++        return set(data.nodes)
++
++    # The behaviour the brief pinned: identical filtering to the rest of viz.
++    for types, refs in [
++        (None, False),
++        (None, True),
++        (("feature",), False),
++        (("data-model",), False),   # the case that used to diverge: 0 vs 1
++        (("data-model",), True),
++        (("feature", "data-model"), True),
++    ]:
++        assert set(index.visible(types=types, include_refs=refs)) == via_extract(types, refs), (
++            f"filter divergence for types={types} refs={refs}"
++        )
++
++    # Stated explicitly so the consequence is not a surprise: a reference type
++    # named alone yields nothing without --refs, exactly as in viz tree.
++    assert index.visible(types=("data-model",)) == []
++    assert index.visible(types=("data-model",), include_refs=True) == ["data-model:order"]
++
++
++def test_undeclared_edge_target_is_still_navigable(index):
++    info = index.info("component:never-declared")
++    assert info["missing"] is True
++    assert info["type"] == "component"
++
++
++# -- shared visualizer files: the two edits this feature made outside itself ----
++
++
++def test_workflow_has_its_own_theme_entry():
++    """Approved change. Before it, workflow fell through to the `_reference`
++    fallback and rendered dim grey — indistinguishable from a terminal reference
++    in viz tree, viz dot and the navigator alike."""
++    from src.visualizers.theme import ENTITY_COLORS, get_color, get_node_shape_dot
++
++    assert "workflow" in ENTITY_COLORS
++    assert get_color("workflow")["rich_style"] == "bold bright_magenta"
++    assert get_color("workflow") != get_color("_reference")
++    assert get_node_shape_dot("workflow") == "hexagon"
++
++
++def test_reference_description_stays_empty_in_extract(graph_path):
++    """The `record` addition must stay additive.
++
++    Several visualizers surface `description` as a tooltip, so populating it for
++    references would change their output. The payload travels in `record`; this
++    pins the shape that keeps viz tree/dot/d3/html/mermaid byte-identical.
++    """
++    from src.tui.model import NavigatorSource
++
++    data = NavigatorSource(GraphManager(str(graph_path)), include_refs=True).run()
++    ref = data.nodes["data-model:order"]
++    assert ref["description"] == ""
++    assert ref["record"]["description"].startswith("Order schema")
++
++    entity = data.nodes["feature:checkout"]
++    assert entity["description"] == "Take money"
++    assert entity["record"] == {"name": "Checkout", "description": "Take money"}
++
++
++# -- fuzzy jump ---------------------------------------------------------------
++
++
++def test_fuzzy_score_ranks_exact_over_prefix_over_subsequence():
++    exact = fuzzy_score("checkout", "checkout")
++    prefix = fuzzy_score("check", "checkout")
++    contains = fuzzy_score("out", "checkout")
++    subseq = fuzzy_score("ckt", "checkout")
++    assert exact > prefix > contains > subseq
++    assert fuzzy_score("zzz", "checkout") is None
++
++
++def test_fuzzy_rank_finds_nodes_by_id_and_by_name(index):
++    ids = sorted(index.nodes)
++    labels = {n: index.label_of(n) for n in ids}
++    assert fuzzy_rank("checkout", ids, labels)[0] == "feature:checkout"
++    # "Add To Cart" is the display name of action:cart.
++    assert "action:cart" in fuzzy_rank("add to cart", ids, labels)
++
++
++def test_fuzzy_rank_empty_query_returns_everything(index):
++    ids = sorted(index.nodes)
++    assert len(fuzzy_rank("", ids)) == len(ids)
++
++
++# -- the app, driven through a real pilot -------------------------------------
++
++
++def screen_text(app) -> str:
++    """The composited screen as plain text — what is actually on the terminal.
++
++    `DetailPane.rendered_text` is the widget's own bookkeeping: it holds the full
++    content whether or not the pane displays it. A test reading that attribute
++    passed while the pane silently clipped 70 of this repo's 179 records at the
++    80x24 floor. Anything asserting that content is VISIBLE must read this
++    instead.
++    """
++    lines = []
++    for strip in app.screen._compositor.render_strips():
++        lines.append("".join(segment.text for segment in strip))
++    return "\n".join(lines)
++
++
++def pane_text(app, selector: str) -> str:
++    """The composited screen cropped to one widget's on-screen region.
++
++    Cropping matters twice over. Flattening the WHOLE screen splices the
++    neighbouring pane's `│` border characters into every row, so a wrapped
++    sentence reads as `line items, │ │ totals` and no assertion matches. And
++    cropping to the region on screen is what makes clipping detectable at all —
++    text scrolled out of view is genuinely absent from the result, which reading
++    the widget's own render would hide.
++    """
++    lines = screen_text(app).splitlines()
++    region = app.screen.find_widget(app.query_one(selector)).region
++    cropped = []
++    for row in range(region.y, min(region.y + region.height, len(lines))):
++        cropped.append(lines[row][region.x:region.x + region.width])
++    return " ".join(_strip_chrome(" ".join(cropped)).split())
++
++
++#: Box-drawing (U+2500-257F) plus the block glyphs Textual draws scrollbars with.
++#: `▌` (U+258C) is deliberately NOT stripped — it is the selection gutter mark,
++#: which is content a test may legitimately assert on.
++_CHROME = {chr(c) for c in range(0x2500, 0x2580)} | set("▁▂▃▄▅▆▇█▊▎▔▕▏")
++
++
++def _strip_chrome(text: str) -> str:
++    """Remove pane borders and scrollbars so wrapped prose reads continuously.
++
++    Without this, a sentence wrapped across rows reads as
++    `line items, │ │ totals` and no assertion about it can match.
++    """
++    return "".join(" " if ch in _CHROME else ch for ch in text)
++
++
++def screen_flat(app) -> str:
++    """Whole composited screen, whitespace collapsed. Use pane_text for panes."""
++    return " ".join(screen_text(app).split())
++
++
++@pytest.mark.asyncio
++async def test_app_navigates_and_keeps_a_back_stack(graph_path):
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import NeighbourPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True,
++                       start="feature:checkout")
++    async with app.run_test(size=(80, 24)) as pilot:
++        assert app.current == "feature:checkout"
++
++        # Tab has three stops: NODES -> DETAIL -> NEIGHBOURS. DETAIL is in the
++        # cycle because it scrolls, and an unreachable scrollable pane is
++        # unreadable content in a keyboard-only app.
++        await pilot.press("tab")
++        assert app.focused_pane_name() == "DETAIL"
++        await pilot.press("tab")
++        neighbours = app.query_one("#neighbours", NeighbourPane)
++        assert isinstance(app.focused, NeighbourPane)
++        # The cursor lands on a real neighbour, never on a section header.
++        assert neighbours.current is not None
++        target = neighbours.current
++
++        await pilot.press("enter")
++        assert app.current == target
++        assert app.back_stack == ["feature:checkout"]
++
++        await pilot.press("backspace")
++        assert app.current == "feature:checkout"
++        assert app.back_stack == []
++
++
++@pytest.mark.asyncio
++async def test_app_renders_full_data_model_payload(graph_path):
++    """Asserts on the COMPOSITED SCREEN, not on DetailPane.rendered_text.
++
++    The earlier version read the widget's bookkeeping attribute, which holds the
++    full text whether or not the pane shows it — so it passed while the pane
++    clipped everything past row 9 at the 80x24 floor.
++    """
++    from src.tui.app import NavigatorApp
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        app.goto("data-model:order")
++        await pilot.pause()
++
++        visible = pane_text(app, "#detail-scroll")
++
++        # The description is the primary content and is on screen in full,
++        # unwrapped-and-clipped, at the 80x24 floor with no scrolling.
++        assert "Order schema: id, line items, totals, tax, status." in visible
++        assert "models/order.py" in visible
++
++        # This record's extra fields sort after the description and run past a
++        # 9-row pane, so the last of them needs a scroll. Reachable, not lost —
++        # that distinction is the whole point of the scroll container.
++        assert "STATUS stable" not in visible
++        app.query_one("#detail-scroll").scroll_end(animate=False)
++        await pilot.pause()
++        await pilot.pause()
++        assert "STATUS stable" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_detail_pane_is_scrollable_and_keyboard_reachable(graph_path):
++    """A record taller than the pane must stay reachable at the 80x24 floor.
++
++    DetailPane is a Static, which is not a scrollable container, so `overflow-y`
++    on it did nothing: 70 of this repo's 179 records clipped with no scrollbar, no
++    focus and no binding — unreachable in a keyboard-only app.
++    """
++    from src.tui.app import NavigatorApp
++
++    tall = json.loads(graph_path.read_text())
++    tall["references"]["data-model"]["order"]["description"] = " ".join(
++        f"sentence-{n} describing part of the schema in detail." for n in range(40)
++    )
++    graph_path.write_text(json.dumps(tall))
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        app.goto("data-model:order")
++        await pilot.pause()
++
++        scroll = app.query_one("#detail-scroll")
++        assert scroll.is_scrollable
++        assert scroll.show_vertical_scrollbar
++        assert scroll.max_scroll_y > 0
++
++        assert "sentence-39" not in pane_text(app, "#detail-scroll")      # below the fold
++
++        # Tab must reach it, and j must move it.
++        await pilot.press("tab")
++        assert app.focused_pane_name() == "DETAIL"
++        scroll.scroll_end(animate=False)
++        await pilot.pause()
++        await pilot.pause()
++        assert "sentence-39" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_detail_scroll_resets_when_the_node_changes(graph_path):
++    from src.tui.app import NavigatorApp
++
++    tall = json.loads(graph_path.read_text())
++    tall["references"]["data-model"]["order"]["description"] = " ".join(
++        f"sentence-{n} of the schema." for n in range(40)
++    )
++    graph_path.write_text(json.dumps(tall))
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        app.goto("data-model:order")
++        await pilot.pause()
++        scroll = app.query_one("#detail-scroll")
++        scroll.scroll_end(animate=False)
++        await pilot.pause()
++        assert scroll.scroll_y > 0
++
++        app.goto("feature:checkout")
++        await pilot.pause()
++        # Otherwise the previous node's offset hides the start of this one.
++        assert scroll.scroll_y == 0
++        assert "Take money" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_type_filter_overlay_applies_on_enter(graph_path):
++    """Enter must apply the checklist.
++
++    SelectionList is an OptionList subclass and binds enter to its own select
++    action, so a non-priority screen binding here was dead: the overlay could be
++    cancelled but never applied, while its own title advertised "enter applies".
++    """
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import TypeFilterOverlay
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        before = len(app.visible_ids())
++
++        await pilot.press("t")
++        await pilot.pause()
++        assert isinstance(app.screen, TypeFilterOverlay)
++
++        selection = app.screen.query_one("#type-list")
++        selection.deselect_all()
++        selection.select(selection._options[0].value)
++        await pilot.pause()
++
++        await pilot.press("enter")
++        await pilot.pause()
++
++        assert len(app.screen_stack) == 1, "enter did not dismiss the overlay"
++        assert app.active_types is not None, "enter did not apply the filter"
++        assert len(app.visible_ids()) != before
++
++
++@pytest.mark.asyncio
++async def test_app_renders_a_list_shaped_reference(graph_path):
++    """The pane must show a bare-list payload, not "no description".
++
++    On the real graph every `implementation:*` reference is a list, and they
++    rendered as an empty REFERENCE with the payload nowhere on screen.
++    """
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        app.goto("implementation:checkout-impl")
++        await pilot.pause()
++        shown = app.query_one("#detail", DetailPane).rendered_text
++
++        assert "no description" not in shown
++        assert "graph-link:src.billing" in shown
++        assert "graph-link:src.cart" in shown
++
++
++@pytest.mark.asyncio
++async def test_app_jump_overlay_selects_a_node(graph_path):
++    from src.tui.app import NavigatorApp
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.press("slash")
++        await pilot.pause()
++        for char in "order":
++            await pilot.press(char)
++        await pilot.pause()
++        await pilot.press("enter")
++        await pilot.pause()
++
++        # Enter must reach the overlay's Input; a priority binding on the App
++        # used to swallow it and the overlay could never be submitted.
++        assert len(app.screen_stack) == 1
++        assert app.current == "data-model:order"
++
++
++@pytest.mark.asyncio
++async def test_default_flags_drill_to_reference_shows_it(graph_path):
++    """`know viz tui` with NO flags: drill from a feature into its data-model.
++
++    This is the default invocation and the central path of the feature, and it
++    was broken while 27 tests passed — every other app test passed
++    include_refs=True, the one configuration where the rail contains the
++    reference and the bug cannot fire. With --refs off the reference is absent
++    from the rail, its cursor stays on the previous node, and DETAIL was painting
++    that stale selection instead of the node just navigated to.
++    """
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane, NeighbourPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), start="feature:checkout")
++    async with app.run_test(size=(80, 24)) as pilot:
++        assert "data-model:order" not in app.visible_ids()   # --refs is off
++
++        await pilot.press("tab")
++        await pilot.press("tab")
++        assert isinstance(app.focused, NeighbourPane)
++
++        neighbours = app.query_one("#neighbours", NeighbourPane)
++        while neighbours.current != "data-model:order":
++            before = neighbours.current
++            await pilot.press("j")
++            assert neighbours.current != before, "data-model:order not in USES"
++
++        await pilot.press("enter")
++        await pilot.pause()
++
++        assert app.current == "data-model:order"
++        assert app.query_one("#detail", DetailPane).subject == "data-model:order"
++        assert "Order schema" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_default_flags_fuzzy_jump_to_reference_shows_it(graph_path):
++    """Same defect, reached by `/` instead of by drilling."""
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)))
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.press("slash")
++        await pilot.pause()
++        for char in "order":
++            await pilot.press(char)
++        await pilot.pause()
++        await pilot.press("enter")
++        await pilot.pause()
++
++        assert app.current == "data-model:order"
++        assert app.query_one("#detail", DetailPane).subject == "data-model:order"
++        assert "Order schema" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_type_filtered_drill_outside_the_filter_shows_the_target(graph_path):
++    """Same defect with a type filter instead of --refs: any target the rail
++    does not contain must still reach the detail pane."""
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane, NeighbourPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), entity_types=("feature",),
++                       start="feature:checkout")
++    async with app.run_test(size=(80, 24)) as pilot:
++        assert "workflow:purchase" not in app.visible_ids()
++
++        await pilot.press("tab")
++        await pilot.press("tab")
++        neighbours = app.query_one("#neighbours", NeighbourPane)
++        while neighbours.current != "workflow:purchase":
++            before = neighbours.current
++            await pilot.press("j")
++            assert neighbours.current != before, "workflow:purchase not in USES"
++
++        await pilot.press("enter")
++        await pilot.pause()
++
++        assert app.current == "workflow:purchase"
++        assert app.query_one("#detail", DetailPane).subject == "workflow:purchase"
++        assert "Ordered buy flow" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize(
++    "start,kwargs",
++    [
++        # A reference with --refs off: not in the rail.
++        ("data-model:order", {}),
++        # Outside an active type filter: not in the rail.
++        ("workflow:purchase", {"entity_types": ("feature",)}),
++        # In the rail — the cases that already worked, kept so a fix here cannot
++        # regress them.
++        ("data-model:order", {"include_refs": True}),
++        ("feature:search", {}),
++    ],
++)
++async def test_entity_flag_opens_on_the_requested_node(graph_path, start, kwargs):
++    """`--entity X` must open on X, in the rail or not.
++
++    on_mount had the same defect goto() did: it never pinned the start node, so
++    the OptionHighlighted posted by NodeList.load landed after mount and replaced
++    it with the rail's first row. The flag was accepted and then silently
++    discarded, and the app opened somewhere unrelated with no error.
++    """
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane, NeighbourPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), start=start, **kwargs)
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.pause()
++        assert app.current == start
++        assert app.query_one("#detail", DetailPane).subject == start
++        assert app.query_one("#neighbours", NeighbourPane).anchor == start
++        assert start in pane_text(app, "#header")
++
++
++@pytest.mark.asyncio
++async def test_empty_filter_view_says_no_selection(graph_path):
++    """An empty result set must explain itself, not render a blank pane.
++
++    The repaint guard compared DetailPane.subject against the requested node, and
++    with None on both sides the pane was never painted at all.
++    """
++    from src.tui.app import NavigatorApp
++    from src.tui.widgets import DetailPane
++
++    app = NavigatorApp(GraphManager(str(graph_path)), entity_types=("operation",))
++    async with app.run_test(size=(80, 24)) as pilot:
++        await pilot.pause()
++        assert app.visible_ids() == []
++        assert app.query_one("#detail", DetailPane).subject is None
++        assert "no selection" in pane_text(app, "#detail-scroll")
++
++
++@pytest.mark.asyncio
++async def test_header_survives_ids_that_overflow_by_a_hair(graph_path):
++    """Ids near the width boundary are the ones that vanish.
++
++    paint_header measured the SCREEN width while #header has `padding: 0 1`, so
++    ids overflowing by one or two cells did not ellipsize — Rich's overflow
++    setting is lost in Static.update's conversion — they wrapped onto an
++    invisible second row of a height-1 widget and disappeared. Sweeping a range
++    of lengths is what catches a two-cell error; one long id does not.
++    """
++    from src.tui.app import NavigatorApp
++
++    graph = json.loads(graph_path.read_text())
++    for length in range(20, 46):
++        key = "k" + "x" * (length - 1)
++        graph["references"]["acceptance-criterion"][key] = {"description": "probe"}
++    graph_path.write_text(json.dumps(graph))
++
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++    async with app.run_test(size=(80, 24)) as pilot:
++        for length in range(20, 46):
++            node_id = "acceptance-criterion:k" + "x" * (length - 1)
++            app.goto(node_id)
++            await pilot.pause()
++            header = pane_text(app, "#header")
++            assert node_id in header, (
++                f"id of length {len(node_id)} lost from header: {header!r}"
++            )
++
++
++@pytest.mark.asyncio
++async def test_header_always_names_the_current_node(graph_path):
++    """The node id must survive at every width, stats must not.
++
++    At 80 columns with a long id the header overflowed and the id — not the
++    statistics — was what got ellipsized away, so the header stopped saying
++    where you were at exactly the moment you had navigated somewhere.
++    """
++    from src.tui.app import NavigatorApp
++
++    long_id = "acceptance-criterion:a-deliberately-long-reference-key-here"
++    graph = json.loads(graph_path.read_text())
++    graph["references"]["acceptance-criterion"][long_id.split(":", 1)[1]] = {
++        "description": "Long-keyed criterion."
++    }
++    graph["graph"]["feature:checkout"]["depends_on"].append(long_id)
++    graph_path.write_text(json.dumps(graph))
++
++    for width in (60, 80, 120):
++        app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True)
++        async with app.run_test(size=(width, 24)) as pilot:
++            app.goto(long_id)
++            await pilot.pause()
++            header = pane_text(app, "#header")
++
++            if width >= 80:
++                assert long_id in header, f"id lost from header at {width} columns"
++            else:
++                # A 59-character id cannot fit in 60 columns beside anything. It
++                # must still be identifiable rather than absent — the header gives
++                # the whole line to it and lets Textual ellipsize the tail.
++                assert "acceptance-criterion:a-deliberately" in header, (
++                    f"id not identifiable in header at {width} columns: {header!r}"
++                )
++
++
++@pytest.mark.asyncio
++async def test_app_toggles_references_in_the_node_list(graph_path):
++    from src.tui.app import NavigatorApp
++
++    app = NavigatorApp(GraphManager(str(graph_path)))
++    async with app.run_test(size=(80, 24)) as pilot:
++        before = len(app.visible_ids())
++        assert "data-model:order" not in app.visible_ids()
++
++        await pilot.press("r")
++        await pilot.pause()
++        assert len(app.visible_ids()) > before
++        assert "data-model:order" in app.visible_ids()
++
++
++@pytest.mark.asyncio
++async def test_app_never_writes_to_the_graph(graph_path):
++    """The navigator is read-only. Nothing it does may touch the file."""
++    from src.tui.app import NavigatorApp
++
++    before = graph_path.read_bytes()
++    app = NavigatorApp(GraphManager(str(graph_path)), include_refs=True,
++                       start="feature:checkout")
++    async with app.run_test(size=(80, 24)) as pilot:
++        for key in ("j", "j", "tab", "enter", "backspace", "r", "slash", "escape"):
++            await pilot.press(key)
++        await pilot.pause()
++    assert graph_path.read_bytes() == before
++
++
++# -- CLI ----------------------------------------------------------------------
++
++
++def test_viz_tui_is_registered_under_viz():
++    from know import cli
++
++    result = CliRunner().invoke(cli, ["viz", "tui", "--help"])
++    assert result.exit_code == 0
++    for flag in ("--type", "--from", "--to", "--refs", "--entity"):
++        assert flag in result.output
++
++
++def test_viz_tui_refuses_without_a_tty(graph_path):
++    """CliRunner gives no TTY, which is the same situation as a pipe or an agent."""
++    from know import cli
++
++    result = CliRunner().invoke(cli, ["-g", str(graph_path), "viz", "tui"])
++    assert result.exit_code == 1
++    assert "interactive terminal" in result.output
++
++
++def test_viz_tui_rejects_an_unknown_entity(graph_path):
++    """Asserts the reason, not just the exit code.
++
++    Both this and the missing-TTY path exit 1, so a bare exit-code assertion
++    passed even while the entity check was unreachable behind the TTY guard.
++    """
++    from know import cli
++
++    result = CliRunner().invoke(
++        cli, ["-g", str(graph_path), "viz", "tui", "--entity", "feature:nope"]
++    )
++    assert result.exit_code == 1
++    assert "No such node: feature:nope" in result.output
++    assert "interactive terminal" not in result.output
++
++
++def test_viz_tui_rejects_an_unknown_level(graph_path):
++    from know import cli
++
++    result = CliRunner().invoke(
++        cli, ["-g", str(graph_path), "viz", "tui", "--from", "nonsense"]
++    )
++    assert result.exit_code == 1
++    assert "unknown level" in result.output
