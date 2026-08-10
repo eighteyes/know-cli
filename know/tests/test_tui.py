@@ -521,6 +521,91 @@ async def test_app_jump_overlay_selects_a_node(graph_path):
 
 
 @pytest.mark.asyncio
+async def test_default_flags_drill_to_reference_shows_it(graph_path):
+    """`know viz tui` with NO flags: drill from a feature into its data-model.
+
+    This is the default invocation and the central path of the feature, and it
+    was broken while 27 tests passed — every other app test passed
+    include_refs=True, the one configuration where the rail contains the
+    reference and the bug cannot fire. With --refs off the reference is absent
+    from the rail, its cursor stays on the previous node, and DETAIL was painting
+    that stale selection instead of the node just navigated to.
+    """
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane, NeighbourPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)), start="feature:checkout")
+    async with app.run_test(size=(80, 24)) as pilot:
+        assert "data-model:order" not in app.visible_ids()   # --refs is off
+
+        await pilot.press("tab")
+        await pilot.press("tab")
+        assert isinstance(app.focused, NeighbourPane)
+
+        neighbours = app.query_one("#neighbours", NeighbourPane)
+        while neighbours.current != "data-model:order":
+            before = neighbours.current
+            await pilot.press("j")
+            assert neighbours.current != before, "data-model:order not in USES"
+
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert app.current == "data-model:order"
+        assert app.query_one("#detail", DetailPane).subject == "data-model:order"
+        assert "Order schema" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_default_flags_fuzzy_jump_to_reference_shows_it(graph_path):
+    """Same defect, reached by `/` instead of by drilling."""
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("slash")
+        await pilot.pause()
+        for char in "order":
+            await pilot.press(char)
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert app.current == "data-model:order"
+        assert app.query_one("#detail", DetailPane).subject == "data-model:order"
+        assert "Order schema" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
+async def test_type_filtered_drill_outside_the_filter_shows_the_target(graph_path):
+    """Same defect with a type filter instead of --refs: any target the rail
+    does not contain must still reach the detail pane."""
+    from src.tui.app import NavigatorApp
+    from src.tui.widgets import DetailPane, NeighbourPane
+
+    app = NavigatorApp(GraphManager(str(graph_path)), entity_types=("feature",),
+                       start="feature:checkout")
+    async with app.run_test(size=(80, 24)) as pilot:
+        assert "workflow:purchase" not in app.visible_ids()
+
+        await pilot.press("tab")
+        await pilot.press("tab")
+        neighbours = app.query_one("#neighbours", NeighbourPane)
+        while neighbours.current != "workflow:purchase":
+            before = neighbours.current
+            await pilot.press("j")
+            assert neighbours.current != before, "workflow:purchase not in USES"
+
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert app.current == "workflow:purchase"
+        assert app.query_one("#detail", DetailPane).subject == "workflow:purchase"
+        assert "Ordered buy flow" in pane_text(app, "#detail-scroll")
+
+
+@pytest.mark.asyncio
 async def test_app_toggles_references_in_the_node_list(graph_path):
     from src.tui.app import NavigatorApp
 

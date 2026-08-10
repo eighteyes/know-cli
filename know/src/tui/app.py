@@ -70,6 +70,17 @@ class NavigatorApp(App):
         self.start = start
         self.back_stack: List[str] = []
         self.current: Optional[str] = None
+        # Re-entrancy guard for synchronous repaints.
+        self._syncing = False
+        # The node DETAIL must show until the user actually moves a cursor.
+        #
+        # Repainting a pane sets its cursor, which POSTS OptionHighlighted — a
+        # message delivered after goto() has returned, so a re-entrancy guard
+        # cannot catch it. Those late events made the neighbour pane's first row
+        # the subject, and DETAIL showed the wrong node on every drill into
+        # something absent from the rail. The pin outranks them and is cleared
+        # by a genuine cursor keypress.
+        self._pinned_subject: Optional[str] = None
 
     # -- composition ----------------------------------------------------------
 
@@ -156,8 +167,25 @@ class NavigatorApp(App):
         elif ids:
             self.current = self.query_one("#nodes", NodeList).current
 
-    def sync(self) -> None:
-        """Repaint the detail and neighbour panes for the focused selection."""
+    def sync(self, subject: Optional[str] = None) -> None:
+        """Repaint the detail and neighbour panes.
+
+        `subject` forces what DETAIL shows. goto() passes it explicitly, because
+        the node you navigated to is not always the node the rail is highlighting:
+        with `--refs` off, a reference is absent from the rail entirely, so the
+        rail's cursor stays on the previous node. Deriving the subject from the
+        rail alone left DETAIL painting the old node on every drill into a
+        reference — the default invocation's central path.
+        """
+        if self._syncing:
+            return
+        self._syncing = True
+        try:
+            self._sync(subject)
+        finally:
+            self._syncing = False
+
+    def _sync(self, subject: Optional[str]) -> None:
         neighbours = self.query_one("#neighbours", NeighbourPane)
 
         # Reload the neighbour pane ONLY when the anchor node changes. Rebuilding
@@ -168,11 +196,17 @@ class NavigatorApp(App):
         if anchor and getattr(neighbours, "anchor", None) != anchor:
             neighbours.load(self.index, anchor)
 
-        focused = self.focused
-        if isinstance(focused, NeighbourPane) and focused.current:
-            subject = focused.current
-        else:
-            subject = self.query_one("#nodes", NodeList).current or self.current
+        if subject is None:
+            subject = self._pinned_subject
+        if subject is None:
+            focused = self.focused
+            if isinstance(focused, NeighbourPane) and focused.current:
+                # Browsing the neighbour list previews the row under the cursor.
+                subject = focused.current
+            elif isinstance(focused, NodeList) and focused.current:
+                subject = focused.current
+            else:
+                subject = self.current
 
         detail = self.query_one("#detail", DetailPane)
         if detail.subject != subject:
@@ -252,8 +286,14 @@ class NavigatorApp(App):
         ids = self.visible_ids()
         if node_id in ids:
             self.query_one("#nodes", NodeList).load(self.index, ids, select=node_id)
-        self.query_one("#nodes", NodeList).focus()
-        self.sync()
+            self.query_one("#nodes", NodeList).focus()
+        # If the target is NOT in the rail — every reference when --refs is off,
+        # and anything outside an active type filter — focus stays where it is.
+        # Moving it to a rail whose cursor sits on a different node would both
+        # look wrong and make the rail's stale selection authoritative.
+
+        self._pinned_subject = node_id
+        self.sync(subject=node_id)
 
     def action_enter_node(self) -> None:
         focused = self.focused
@@ -309,6 +349,9 @@ class NavigatorApp(App):
     }
 
     def _cursor(self, action: str) -> None:
+        # A real cursor keypress is the user choosing what to look at, so it
+        # releases the pin goto() set.
+        self._pinned_subject = None
         target = self.focused
         scroll = self.query_one("#detail-scroll")
         if target is scroll or (target is not None and scroll in getattr(target, "ancestors", [])):

@@ -47,13 +47,59 @@ running them through a pipe or from an agent session will not exercise it.
           The header ends `data-model:parsed-graph`, and DETAIL shows
           `data-model:parsed-graph`, the word `REFERENCE`, then the description
           wrapped across several lines beginning `Typed entity map keyed by full ID
-          (e.g. feature:foo).` and running on through `Reverse dependency index
-          (used_by).`
+          (e.g. feature:foo).` A scrollbar mark is visible against the DETAIL pane's
+          right edge, because this record is taller than nine rows.
 
       FAIL
           The description appearing as one clipped line ending in `…`, or the pane
           showing only the node id with `no description`. Either means the reference
           payload is being dropped before it reaches the pane.
+
+      THEN
+          Press `q`.
+
+- [ ] The rest of an over-long record is reachable, not lost
+
+      RUN
+          ./know/know viz tui --refs --entity data-model:parsed-graph
+
+      LOOK AT
+          At 80x24 this record does not fit in the DETAIL pane. Press Tab once —
+          DETAIL takes the heavy accented border — then press `G`. Read the last
+          two text lines inside DETAIL.
+
+      PASS
+          After `G`, DETAIL ends `from validation. Source:` / `spec-graph.json.` —
+          the tail that was below the fold before scrolling. The bottom line of the
+          screen reads `DETAIL  jk ⏎ ⌫ ⇥ …`, naming the focused pane.
+
+      FAIL
+          Tab skipping straight from NODES to NEIGHBOURS, or `G` doing nothing while
+          DETAIL is focused. Either means the pane's overflow is unreachable by
+          keyboard, which in a keyboard-only app means the content is simply lost.
+          `Source: spec-graph.json.` never becoming visible is the same failure.
+
+      THEN
+          Press `q`.
+
+- [ ] The type-filter checklist can actually be applied
+
+      RUN
+          ./know/know viz tui --refs
+
+      LOOK AT
+          Note the header: `179/179 nodes`. Press `t`, then Space to untick the
+          highlighted type, then Enter. Read the header again.
+
+      PASS
+          The overlay closes and the header reads
+          `know · know-cli · 168/179 nodes · filter 16 types · refs`.
+
+      FAIL
+          The overlay staying open after Enter, or closing with the header still
+          reading `179/179 nodes`. The overlay's own title says "enter applies", so
+          a dead Enter leaves Esc-cancel as the only exit and the checklist can
+          never do anything.
 
       THEN
           Press `q`.
