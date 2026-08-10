@@ -7,7 +7,7 @@ from the previous check.
 
 ## know viz tui — read-only graph navigator with data-model detail pane
 
-Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `2acffec`
+Completed 2026-08-10 · branch `task/19fed2b5c8c880a3a` · commit `59e4b4a`
 · session `0b944e75-4c07-4e96-88cb-264bbef2f8c3`
 
 These steps need a real terminal. The navigator refuses to start without one, so
