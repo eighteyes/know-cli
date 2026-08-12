@@ -7,6 +7,7 @@ ENTITY_COLORS = {
     "user":       {"fill": "#e8f5e9", "stroke": "#388e3c", "rich_style": "bold green",       "text_color": "#000"},
     "objective":  {"fill": "#fff3e0", "stroke": "#e65100", "rich_style": "bold dark_orange",  "text_color": "#000"},
     "feature":    {"fill": "#e1f5ff", "stroke": "#0288d1", "rich_style": "bold cyan",         "text_color": "#000"},
+    "workflow":   {"fill": "#ede7f6", "stroke": "#4527a0", "rich_style": "bold bright_magenta", "text_color": "#000"},
     "action":     {"fill": "#fff9c4", "stroke": "#f57f17", "rich_style": "bold yellow",       "text_color": "#000"},
     "component":  {"fill": "#f3e5f5", "stroke": "#7b1fa2", "rich_style": "bold magenta",      "text_color": "#000"},
     "operation":  {"fill": "#f1f8e9", "stroke": "#558b2f", "rich_style": "bold bright_green",  "text_color": "#000"},
@@ -26,7 +27,8 @@ ENTITY_COLORS = {
 # Graphviz node shapes by entity type
 DOT_SHAPES = {
     "project": "house", "user": "oval", "objective": "hexagon",
-    "feature": "box", "action": "parallelogram", "component": "component",
+    "feature": "box", "workflow": "hexagon", "action": "parallelogram",
+    "component": "component",
     "operation": "cds",
     "module": "box3d", "package": "folder", "class": "record",
     "function": "ellipse", "interface": "diamond", "layer": "tab",

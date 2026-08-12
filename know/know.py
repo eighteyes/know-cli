@@ -7432,6 +7432,70 @@ def viz_fzf(ctx, types, from_level, to_level, refs):
         console.print("[dim]No selection made[/dim]")
 
 
+@viz.command(name='tui')
+@click.option('--type', '-t', 'types', multiple=True, help='Filter to entity type(s)')
+@click.option('--from', 'from_level', default=None, help='Filter to levels from this one down (e.g. feature)')
+@click.option('--to', 'to_level', default=None, help='Filter to levels down to this one (e.g. component)')
+@click.option('--refs/--no-refs', default=False, help='Include reference nodes in the list')
+@click.option('--entity', '-e', default=None, help='Start on this entity, e.g. feature:auth')
+@click.pass_context
+def viz_tui(ctx, types, from_level, to_level, refs, entity):
+    """Browse the graph in a full-screen keyboard navigator
+
+    Read-only. Drill through uses/used-by, and read a data-model reference's
+    full schema in the detail pane.
+
+    Requires: pip install textual
+
+    Examples:
+        know viz tui
+        know viz tui --type feature
+        know viz tui --from feature --to component
+        know viz tui --entity feature:spec-dashboard --refs
+    """
+    from src.tui import check_available
+
+    # Arguments are validated BEFORE the TTY check. A bad --entity or a bad level
+    # name is wrong in every context, and reporting the TTY first would hide it
+    # from anyone running non-interactively — including the tests.
+    resolved = _resolve_viz_types(ctx, types, from_level, to_level)
+    if entity and entity not in _all_node_ids(ctx.obj['graph']):
+        console.print(f"[red]✗ No such node: {entity}[/red]")
+        sys.exit(1)
+
+    ok, msg = check_available()
+    if not ok:
+        console.print(f"[red]✗ TUI not available: {msg}[/red]")
+        sys.exit(1)
+
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        # Without a TTY there is no alt-screen to draw into and no keyboard to
+        # read; the app would either hang or vomit escape codes into the pipe.
+        console.print("[red]✗ 'viz tui' needs an interactive terminal.[/red]")
+        console.print("[dim]Run it directly in a shell (not piped or from an agent). Try 'know viz tree' for non-interactive output.[/dim]")
+        sys.exit(1)
+
+    from src.tui import NavigatorApp
+
+    NavigatorApp(
+        ctx.obj['graph'],
+        entity_types=resolved,
+        include_refs=refs,
+        start=entity,
+    ).run()
+
+
+def _all_node_ids(graph_manager):
+    """Every declared node id, for validating --entity before the app starts."""
+    data = graph_manager.get_graph()
+    ids = set()
+    for section in ('entities', 'references'):
+        for ntype, items in (data.get(section) or {}).items():
+            if isinstance(items, dict):
+                ids.update(f"{ntype}:{name}" for name in items)
+    return ids
+
+
 @cli.command(name='serve')
 @click.option('--port', '-p', default=5173, type=int, help='Port to listen on')
 @click.option('--no-open', is_flag=True, help='Do not open browser on start')
@@ -7453,6 +7517,7 @@ def serve_cmd(ctx, port, no_open):
 
 
 # Revision: 5 — viz --from/--to level-range filter across all 7 viz subcommands; DependencyManager.level_range()
+# Revision: 6 — viz tui: read-only Textual graph navigator with data-model detail pane
 
 if __name__ == '__main__':
     try:

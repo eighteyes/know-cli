@@ -1,0 +1,123 @@
+/*
+ * Name: navigator.tcss
+ * One line: Layout, borders and focus styling for the know graph navigator.
+ *
+ * Responsibilities:
+ * - Block the three panes on the cell grid, holding the 80x24 floor
+ * - Mark the focused pane by border style and title weight, never by hue alone
+ * - Hide the right column below 80 columns instead of truncating it
+ *
+ * NO COLOUR VALUES LIVE HERE. Node colour comes from theme.py rich_style via
+ * widgets.style_for(), so a node reads the same in `viz tree`, `viz dot` and the
+ * navigator, inherits the user's terminal palette, and degrades under NO_COLOR.
+ * Painting backgrounds here would fight a light terminal.
+ */
+
+Screen {
+    layout: vertical;
+}
+
+#header {
+    height: 1;
+    padding: 0 1;
+}
+
+#keymap {
+    height: 1;
+    padding: 0 1;
+}
+
+#body {
+    height: 1fr;
+}
+
+#nodes {
+    width: 34;
+    height: 1fr;
+    border: round $panel;
+    padding: 0 1;
+}
+
+#right {
+    width: 1fr;
+    height: 1fr;
+}
+
+/* The border and scrolling live on the CONTAINER, not on the Static inside it.
+   A Static is not a scrollable container, so `overflow-y: auto` on #detail did
+   nothing and long records clipped silently at the 80x24 floor. */
+#detail-scroll {
+    height: 1fr;
+    border: round $panel;
+    padding: 0 1;
+    overflow-y: auto;
+}
+
+#detail {
+    height: auto;
+    width: 1fr;
+}
+
+#neighbours {
+    height: 1fr;
+    border: round $panel;
+    padding: 0 1;
+}
+
+/* Focus is marked twice over: a heavier border weight AND an accent hue, never
+   hue alone. `heavy` is used rather than `thick` because thick renders as solid
+   blocks, which reads as a different drawing style beside the round panes;
+   round/heavy are two weights of one box-drawing family. */
+#nodes:focus, #neighbours:focus, #detail-scroll:focus, #detail-scroll:focus-within {
+    border: heavy $accent;
+}
+
+#nodes:focus > .option-list--option-highlighted,
+#neighbours:focus > .option-list--option-highlighted {
+    text-style: bold reverse;
+}
+
+/* Below the 80-column floor the right column is dropped rather than squeezed.
+   The header keeps naming the current node, so nothing vanishes silently. */
+#body.narrow #right {
+    display: none;
+}
+
+#body.narrow #nodes {
+    width: 1fr;
+}
+
+/* Overlays: one box-drawing style throughout, same round border as the panes. */
+JumpOverlay, TypeFilterOverlay, HelpOverlay {
+    align: center middle;
+}
+
+#jump-box, #type-box, #help-box {
+    width: 70%;
+    max-width: 76;
+    height: auto;
+    max-height: 80%;
+    border: round $accent;
+    background: $surface;
+    padding: 0 1;
+}
+
+#jump-title, #type-title {
+    height: 1;
+}
+
+#jump-results {
+    height: auto;
+    max-height: 16;
+    border: none;
+}
+
+#type-list {
+    height: auto;
+    max-height: 18;
+    border: none;
+}
+
+#help-body {
+    height: auto;
+}

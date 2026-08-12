@@ -9,6 +9,7 @@ pyyaml>=6.0          # YAML parsing for contracts
 graphviz>=0.20       # Graphviz DOT rendering (viz dot)
 pyvis>=0.3           # Interactive HTML graph (viz html)
 iterfzf>=0.8         # Fuzzy picker (viz fzf)
+textual>=0.80        # Full-screen navigator (viz tui)
 
 # Development dependencies
 pytest>=7.0          # Testing framework

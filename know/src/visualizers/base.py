@@ -77,6 +77,10 @@ class BaseVisualizer(ABC):
                         "is_ref": False,
                         "phase": phase_info.get("phase", ""),
                         "status": phase_info.get("status", ""),
+                        # Full source record, raw. Additive: consumers that do not
+                        # know about it are unaffected. The TUI navigator reads it
+                        # to render fields this flat shape does not carry.
+                        "record": edata,
                     }
 
         # Collect reference nodes
@@ -91,8 +95,18 @@ class BaseVisualizer(ABC):
                         nodes[rid] = {
                             "type": rtype,
                             "name": label,
+                            # Deliberately left empty: several visualizers surface
+                            # `description` as a tooltip, and populating it here
+                            # would change their output. The payload travels in
+                            # `record` instead, which nothing else reads.
                             "description": "",
                             "is_ref": True,
+                            # The RAW payload, whatever shape it is. References are
+                            # not all dicts: in this repo's own graph 29 of 115 are
+                            # JSON lists (every `implementation:*`). Coercing a
+                            # non-dict to {} here silently discarded a quarter of
+                            # the references' contents.
+                            "record": rdata,
                         }
 
         # Collect edges (only between included nodes)
