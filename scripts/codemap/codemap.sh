@@ -20,6 +20,7 @@ SOURCE_DIR=""
 LANG="auto"
 OUTPUT=".ai/codemap.json"
 HEAT=false
+CENSUS=true
 SOURCE_DIR_EXPLICIT=false
 
 # Parse arguments
@@ -37,14 +38,19 @@ while [[ $# -gt 0 ]]; do
       HEAT=true
       shift
       ;;
+    --no-census)
+      CENSUS=false
+      shift
+      ;;
     --help|-h)
-      echo "Usage: codemap.sh [source_dir] [--lang python|typescript|auto] [--output file.json] [--heat]"
+      echo "Usage: codemap.sh [source_dir] [--lang python|typescript|auto] [--output file.json] [--heat] [--no-census]"
       echo ""
       echo "Options:"
       echo "  source_dir  Source directory to scan (auto-discovers if omitted)"
       echo "  --lang      Language to scan (python, typescript, auto)"
       echo "  --output    Output JSON file (default: .ai/codemap.json)"
       echo "  --heat      Enrich output with git-based heat scores"
+      echo "  --no-census Keep fixture and generated files (excluded by default)"
       echo ""
       echo "Auto-discovery scans for: src/, api/, www/, lib/, app/"
       exit 0
@@ -221,7 +227,7 @@ if [[ ! -s "$TEMP_FILE" ]]; then
 fi
 
 # Process raw ast-grep output into structured codemap
-python3 - "$TEMP_FILE" "$SOURCE_DIR" "$LANG" "$OUTPUT" << 'PYTHON_SCRIPT'
+python3 - "$TEMP_FILE" "$SOURCE_DIR" "$LANG" "$OUTPUT" "$SCRIPT_DIR" "$CENSUS" << 'PYTHON_SCRIPT'
 import json
 import sys
 from pathlib import Path
@@ -322,6 +328,11 @@ def main():
     source_dir = sys.argv[2]
     lang = sys.argv[3]
     output_file = sys.argv[4]
+    script_dir = sys.argv[5]
+    use_census = sys.argv[6] == "true"
+
+    sys.path.insert(0, script_dir)
+    import census as census_mod
 
     # Load ast-grep results
     with open(temp_file, 'r') as f:
@@ -346,8 +357,28 @@ def main():
         "exports": []
     })
 
+    # Census: classify each matched file, drop fixture and generated files
+    file_roles = {}
     for match in raw_matches:
         file_path = match.get("file", "")
+        if file_path and file_path not in file_roles:
+            try:
+                rel = str(Path(file_path).relative_to(source_dir))
+            except ValueError:
+                rel = file_path
+            file_roles[file_path] = (rel, census_mod.classify_file(rel, Path(file_path)))
+
+    role_by_rel = {rel: role for rel, role in file_roles.values()}
+    excluded_files = sorted(
+        (rel, role) for rel, role in file_roles.values()
+        if use_census and role in census_mod.EXCLUDED_ROLES
+    )
+    excluded_paths = {rel for rel, _ in excluded_files}
+
+    for match in raw_matches:
+        file_path = match.get("file", "")
+        if file_path in file_roles and file_roles[file_path][0] in excluded_paths:
+            continue
         message = match.get("message", "")
         rule_id = match.get("ruleId", "")
         text = match.get("text", "")
@@ -403,6 +434,7 @@ def main():
     for path, data in sorted(files.items()):
         module = {
             "path": path,
+            "role": role_by_rel.get(path, "code"),
             "classes": data["classes"],
             "functions": [f for f in data["functions"] if not f.get("is_method")],
             "methods": [f for f in data["functions"] if f.get("is_method")],
@@ -442,6 +474,11 @@ def main():
         "language": lang,
         "source": source_value,
         "stats": stats,
+        "census": {
+            "enabled": use_census,
+            "counts": {r: sum(1 for _, role in file_roles.values() if role == r) for r in census_mod.ROLES},
+            "excluded": [{"path": p, "role": r} for p, r in excluded_files],
+        },
         "modules": modules,
         "schemas": all_schemas,
         "imports": all_imports
@@ -451,6 +488,12 @@ def main():
         json.dump(codemap, f, indent=2)
 
     print(f"Codemap written to: {output_file}", file=sys.stderr)
+    cc = codemap["census"]["counts"]
+    print(f"  Census: {cc['code']} code, {cc['test']} test, {cc['fixture']} fixture, {cc['generated']} generated", file=sys.stderr)
+    for item in codemap["census"]["excluded"]:
+        print(f"    excluded ({item['role']}): {item['path']}", file=sys.stderr)
+    if not use_census and (cc['fixture'] or cc['generated']):
+        print("    census disabled: fixture and generated files kept", file=sys.stderr)
     print(f"  Files: {stats['total_files']}", file=sys.stderr)
     print(f"  Classes: {stats['total_classes']}", file=sys.stderr)
     print(f"  Functions: {stats['total_functions']}", file=sys.stderr)

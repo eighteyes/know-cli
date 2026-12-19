@@ -23,6 +23,18 @@ Extract code structure using ast-grep, output to JSON, convert to code-graph for
 ./codemap.sh <source_dir> --output .ai/codemap.json
 ```
 
+A census runs on every scan. Each file is classified as `code`, `test`,
+`fixture` or `generated`. Fixture and generated files are left out of the
+codemap, and the scan prints what it excluded. Rules live in `census.py`.
+
+```bash
+# Report only, no codemap written
+python3 census.py <source_dir>
+
+# Keep fixture and generated files
+./codemap.sh <source_dir> --no-census
+```
+
 ### 2. Convert to Code-Graph
 
 ```bash

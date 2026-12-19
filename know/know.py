@@ -3860,11 +3860,15 @@ def gen_code_graph(codemap, existing, output, source_dir):
 @click.option('--lang', '-l', default='auto', help='Language (python, typescript, auto)')
 @click.option('--output', '-o', default='.ai/codemap.json', help='Output file path')
 @click.option('--heat', is_flag=True, help='Enrich output with git-based heat scores')
-def gen_codemap(source_dir, lang, output, heat):
+@click.option('--no-census', is_flag=True, help='Keep fixture and generated files (excluded by default)')
+def gen_codemap(source_dir, lang, output, heat, no_census):
     """Generate code structure map with optional heat scoring.
 
     Scans source directory with ast-grep and outputs structured JSON
     of modules, classes, functions, imports.
+
+    A census classifies each file as code, test, fixture or generated.
+    Fixture and generated files are left out; use --no-census to keep them.
 
     Examples:
         know gen codemap know/src
@@ -3882,6 +3886,8 @@ def gen_codemap(source_dir, lang, output, heat):
     cmd = [str(script), source_dir, "--lang", lang, "--output", output]
     if heat:
         cmd.append("--heat")
+    if no_census:
+        cmd.append("--no-census")
 
     result = sp.run(cmd, capture_output=False)
     sys.exit(result.returncode)
@@ -7518,6 +7524,7 @@ def serve_cmd(ctx, port, no_open):
 
 # Revision: 5 — viz --from/--to level-range filter across all 7 viz subcommands; DependencyManager.level_range()
 # Revision: 6 — viz tui: read-only Textual graph navigator with data-model detail pane
+# Revision: 7 — gen codemap: census classifies files (code/test/fixture/generated), drops fixture + generated; --no-census keeps them
 
 if __name__ == '__main__':
     try:
